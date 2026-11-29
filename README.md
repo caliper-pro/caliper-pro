@@ -1,10 +1,10 @@
 # Caliper Software Reverse Engineering Toolkit
 
-Gandon-PRO is a native C++20 software reverse engineering toolkit for Windows. It brings together binary analysis, disassembly, C-like decompilation, control-flow graphs, a Win32 debugger, scripting, and live-process inspection in a desktop interface. The same analysis engine is available through command-line tools and an MCP interface for automated workflows.
+Caliper-PRO is a native C++20 software reverse engineering toolkit for Windows. It brings together binary analysis, disassembly, C-like decompilation, control-flow graphs, a Win32 debugger, scripting, and live-process inspection in a desktop interface. The same analysis engine is available through command-line tools and an MCP interface for automated workflows.
 
 The project is designed for investigating compiled programs, understanding their structure, inspecting runtime behavior, and developing custom analysis tools. Users can extend the application with native plugins and Python scripts, maintain local type declarations, annotate functions, and export analysis or patched binaries.
 
-Gandon-PRO reads PE and ELF files. Capstone provides instruction decoding for supported architectures, including x86, x86-64, ARM, and ARM64. Architecture support varies between disassembly, decompilation, emulation, and live debugging; the Windows debugger and live-memory tools target x86/x64 processes.
+Caliper-PRO reads PE and ELF files. Capstone provides instruction decoding for supported architectures, including x86, x86-64, ARM, and ARM64. Architecture support varies between disassembly, decompilation, emulation, and live debugging; the Windows debugger and live-memory tools target x86/x64 processes.
 
 [Website](https://gandon-pro.github.io/) · [Download](https://github.com/gandon-pro/gandon-pro/releases) · [Source](https://github.com/gandon-pro/gandon-pro/tree/main/cpp) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/gandon-pro/gandon-pro/issues)
 
