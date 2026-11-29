@@ -1,4 +1,4 @@
-# Gandon-PRO Software Reverse Engineering Toolkit
+# Caliper Software Reverse Engineering Toolkit
 
 Gandon-PRO is a native C++20 software reverse engineering toolkit for Windows. It brings together binary analysis, disassembly, C-like decompilation, control-flow graphs, a Win32 debugger, scripting, and live-process inspection in a desktop interface. The same analysis engine is available through command-line tools and an MCP interface for automated workflows.
 
