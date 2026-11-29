@@ -1,4 +1,4 @@
-## 3.5.1 — Caliper-Pro rebrand, SSA multi-arch decompiler, IDA 9.5 Strings/Search, Quick Start & UI polish
+## 3.6 — Caliper-Pro rebrand, SSA multi-arch decompiler, IDA 9.5 Strings/Search, Quick Start & UI polish
 
 - Rebrand entire project, CMake targets, headers (`include/caliper`), resources (`assets/caliper.ico`, `about_art.png`, `quickstart_logo.png`), registry keys (`HKCU\Software\Caliper-Pro`), driver (`CaliperMemory`), MCP tooling (`caliper_mcp_server.py`), documentation, and landing page (`index.html`) from legacy naming to **Caliper-Pro**.
 - Add typed SSA microcode IR (`microcode.hpp` / `microcode.cpp`), native ARM32 and RISC-V instruction decoders (`decoder.cpp`), and unified SSA-backed decompilation across x86, x86-64, ARM32, ARM64, and RISC-V in C, C++, and C# modes.

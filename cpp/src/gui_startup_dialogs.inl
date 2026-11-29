@@ -468,7 +468,7 @@ void show_about_dialog(HWND owner) {
         prompt_word(data, 0xffff); prompt_word(data, klass); prompt_string(data, text); prompt_word(data, 0);
     };
     add(SS_LEFT, 114, 18, 184, 14, 101, 0x0082, L"Caliper-Pro - The Interactive Disassembler");
-    add(SS_LEFT, 114, 37, 184, 12, 102, 0x0082, L"Version 3.5 Windows x64");
+    add(SS_LEFT, 114, 37, 184, 12, 102, 0x0082, L"Version 3.6 Windows x64");
     add(SS_LEFT | SS_NOTIFY, 114, 54, 184, 12, 103, 0x0082, L"https://caliper-pro.github.io/");
     add(SS_LEFT, 114, 71, 184, 12, 104, 0x0082, L"© 2026 Caliper-Pro");
     add(WS_TABSTOP | 0x0000000BL /* BS_OWNERDRAW */, 114, 93, 52, 16, IDOK, 0x0080, L"OK");
