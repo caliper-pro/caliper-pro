@@ -1,7 +1,7 @@
-# Тестовая подпись GandonMemory
+# Тестовая подпись CaliperMemory
 
-Подписанный файл: `out\GandonMemory.sys`.
-Публичный сертификат: `out\GandonMemory-Test.cer`.
+Подписанный файл: `out\CaliperMemory.sys`.
+Публичный сертификат: `out\CaliperMemory-Test.cer`.
 Отпечаток сертификата: `8E1169F142C0B81205EB7A365D7563FF4A796696`.
 Сертификат действует до 18 октября 2027 года. Закрытый ключ остался в хранилище текущего пользователя и не экспортировался.
 
@@ -14,9 +14,9 @@
 3. Вернись в Windows и открой PowerShell **от имени администратора**. Выполни:
 
 ```powershell
-Set-Location -LiteralPath 'C:\path\to\Gandon-PRO\kernel'
-certutil.exe -addstore -f Root '.\out\GandonMemory-Test.cer'
-certutil.exe -addstore -f TrustedPublisher '.\out\GandonMemory-Test.cer'
+Set-Location -LiteralPath 'C:\path\to\Caliper-Pro\kernel'
+certutil.exe -addstore -f Root '.\out\CaliperMemory-Test.cer'
+certutil.exe -addstore -f TrustedPublisher '.\out\CaliperMemory-Test.cer'
 bcdedit.exe /set testsigning on
 ```
 
@@ -32,10 +32,10 @@ bcdedit.exe /set testsigning on
 Если PowerShell запрещает выполнение скрипта, вместо него выполни эти команды непосредственно в той же административной сессии:
 
 ```powershell
-$driverImage = (Resolve-Path -LiteralPath '.\out\GandonMemory.sys').Path
-sc.exe create GandonMemory type= kernel start= demand binPath= $driverImage
-sc.exe start GandonMemory
-sc.exe query GandonMemory
+$driverImage = (Resolve-Path -LiteralPath '.\out\CaliperMemory.sys').Path
+sc.exe create CaliperMemory type= kernel start= demand binPath= $driverImage
+sc.exe start CaliperMemory
+sc.exe query CaliperMemory
 ```
 
 Если служба уже существует, повторять `create` не нужно. Не заменяй существующую службу с другим путём. В выводе `query` ожидается `RUNNING`. При любой ошибке сохрани её номер и текст — загрузка ещё не подтверждена.
@@ -47,8 +47,8 @@ sc.exe query GandonMemory
 В административном PowerShell:
 
 ```powershell
-sc.exe stop GandonMemory
-sc.exe delete GandonMemory
+sc.exe stop CaliperMemory
+sc.exe delete CaliperMemory
 bcdedit.exe /set testsigning off
 certutil.exe -delstore Root 8E1169F142C0B81205EB7A365D7563FF4A796696
 certutil.exe -delstore TrustedPublisher 8E1169F142C0B81205EB7A365D7563FF4A796696

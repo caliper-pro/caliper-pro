@@ -1,5 +1,6 @@
-#include "gandon/core.hpp"
-#include "gandon/decompiler.hpp"
+#include "caliper/core.hpp"
+#include "caliper/decompiler.hpp"
+#include "caliper/microcode.hpp"
 
 #include <cassert>
 #include <cstdio>
@@ -11,11 +12,11 @@
 #include "decompiler_samples.inc"
 
 namespace {
-gandon::DecompileResult decompile_bytes(const std::uint8_t* bytes, std::size_t size, std::uint64_t address,
+caliper::DecompileResult decompile_bytes(const std::uint8_t* bytes, std::size_t size, std::uint64_t address,
                                         const std::string& name) {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = address;
@@ -24,18 +25,18 @@ gandon::DecompileResult decompile_bytes(const std::uint8_t* bytes, std::size_t s
     std::memcpy(image.bytes.data() + rva, bytes, size);
     image.sections.push_back({".text", static_cast<std::uint64_t>(rva), static_cast<std::uint32_t>(size + 0x100),
                               static_cast<std::uint32_t>(rva), static_cast<std::uint32_t>(size + 0x100), 0x60000020});
-    const auto instructions = gandon::decode_instructions(image, address, 512);
-    gandon::DecompilerOptions options;
-    options.language = gandon::DecompileLanguage::C;
+    const auto instructions = caliper::decode_instructions(image, address, 512);
+    caliper::DecompilerOptions options;
+    options.language = caliper::DecompileLanguage::C;
     options.windows_abi = false;
-    return gandon::decompile_function(image, name, address, instructions, options);
+    return caliper::decompile_function(image, name, address, instructions, options);
 }
 
-gandon::DecompileResult decompile_arm(const std::uint8_t* bytes, std::size_t size, std::uint64_t address,
+caliper::DecompileResult decompile_arm(const std::uint8_t* bytes, std::size_t size, std::uint64_t address,
                                       const std::string& name) {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::ARM64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = address;
@@ -44,11 +45,11 @@ gandon::DecompileResult decompile_arm(const std::uint8_t* bytes, std::size_t siz
     std::memcpy(image.bytes.data() + rva, bytes, size);
     image.sections.push_back({".text", static_cast<std::uint64_t>(rva), static_cast<std::uint32_t>(size + 0x100),
                               static_cast<std::uint32_t>(rva), static_cast<std::uint32_t>(size + 0x100), 0x60000020});
-    const auto instructions = gandon::decode_instructions(image, address, 512);
-    gandon::DecompilerOptions options;
-    options.language = gandon::DecompileLanguage::C;
+    const auto instructions = caliper::decode_instructions(image, address, 512);
+    caliper::DecompilerOptions options;
+    options.language = caliper::DecompileLanguage::C;
     options.windows_abi = false;
-    return gandon::decompile_function(image, name, address, instructions, options);
+    return caliper::decompile_function(image, name, address, instructions, options);
 }
 
 bool contains(const std::string& text, const char* needle) { return text.find(needle) != std::string::npos; }
@@ -152,10 +153,10 @@ void test_x86_avx512_uses_mm512_intrinsics() {
     };
     // Tolerate a Capstone build without EVEX decoding: only assert when the
     // first instruction actually came back as vpaddd on zmm registers.
-    gandon::BinaryImage probe;
-    probe.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage probe;
+    probe.architecture = caliper::MachineArchitecture::X64;
     probe.is_64_bit = true;
-    const auto one = gandon::decode_x86_instruction(k_bytes, sizeof k_bytes, 0x400000, true);
+    const auto one = caliper::decode_x86_instruction(k_bytes, sizeof k_bytes, 0x400000, true);
     if (!one || one->mnemonic != "vpaddd" || one->operands.find("zmm") == std::string::npos) {
         std::puts("  (skipped AVX-512 test: Capstone build without EVEX decoding)");
         return;
@@ -177,9 +178,9 @@ void test_winapi_prototype_types_argument_casts() {
         0xC3,
     };
     const std::uint64_t address = 0x401000;
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = address;
@@ -188,12 +189,12 @@ void test_winapi_prototype_types_argument_casts() {
     std::memcpy(image.bytes.data() + rva, k_bytes, sizeof k_bytes);
     image.sections.push_back({".text", static_cast<std::uint64_t>(rva), static_cast<std::uint32_t>(sizeof k_bytes + 0x100),
                               static_cast<std::uint32_t>(rva), static_cast<std::uint32_t>(sizeof k_bytes + 0x100), 0x60000020});
-    const auto instructions = gandon::decode_instructions(image, address, 64);
-    gandon::DecompilerOptions options;
-    options.language = gandon::DecompileLanguage::C;
+    const auto instructions = caliper::decode_instructions(image, address, 64);
+    caliper::DecompilerOptions options;
+    options.language = caliper::DecompileLanguage::C;
     options.windows_abi = true;
     options.name_of = [](std::uint64_t a) -> std::string { return a == 0x40100A ? "CreateFileW" : std::string(); };
-    const auto r = gandon::decompile_function(image, "opener", address, instructions, options);
+    const auto r = caliper::decompile_function(image, "opener", address, instructions, options);
     CHECK("winapi ok", r.ok, r.error);
     CHECK("winapi call named", contains(r.text, "CreateFileW("), r.text);
     CHECK("winapi first arg cast", contains(r.text, "(LPCWSTR)a1"), r.text);
@@ -224,9 +225,9 @@ void test_security_cookie_check_is_elided() {
         0x48, 0x83, 0xEC, 0x28, 0xFF, 0x15, 0x00, 0x00, 0x00, 0x00, 0x48, 0x83, 0xC4, 0x28, 0xC3,
     };
     const std::uint64_t address = 0x401000;
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = address;
@@ -235,12 +236,12 @@ void test_security_cookie_check_is_elided() {
     std::memcpy(image.bytes.data() + rva, k_bytes, sizeof k_bytes);
     image.sections.push_back({".text", static_cast<std::uint64_t>(rva), static_cast<std::uint32_t>(sizeof k_bytes + 0x100),
                               static_cast<std::uint32_t>(rva), static_cast<std::uint32_t>(sizeof k_bytes + 0x100), 0x60000020});
-    const auto instructions = gandon::decode_instructions(image, address, 64);
-    gandon::DecompilerOptions options;
-    options.language = gandon::DecompileLanguage::C;
+    const auto instructions = caliper::decode_instructions(image, address, 64);
+    caliper::DecompilerOptions options;
+    options.language = caliper::DecompileLanguage::C;
     options.windows_abi = true;
     options.name_of = [](std::uint64_t a) -> std::string { return a == 0x40100A ? "__security_check_cookie" : std::string(); };
-    const auto r = gandon::decompile_function(image, "guarded", address, instructions, options);
+    const auto r = caliper::decompile_function(image, "guarded", address, instructions, options);
     CHECK("cookie ok", r.ok, r.error);
     CHECK("cookie elided", !contains(r.text, "__security_check_cookie"), r.text);
 }
@@ -253,9 +254,9 @@ void test_interprocedural_arg_count_from_callee() {
         0x48, 0x83, 0xEC, 0x28, 0xE8, 0x07, 0x00, 0x00, 0x00, 0x48, 0x83, 0xC4, 0x28, 0xC3,
     };
     const std::uint64_t address = 0x401000;
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = address;
@@ -264,12 +265,12 @@ void test_interprocedural_arg_count_from_callee() {
     std::memcpy(image.bytes.data() + rva, k_bytes, sizeof k_bytes);
     image.sections.push_back({".text", static_cast<std::uint64_t>(rva), static_cast<std::uint32_t>(sizeof k_bytes + 0x100),
                               static_cast<std::uint32_t>(rva), static_cast<std::uint32_t>(sizeof k_bytes + 0x100), 0x60000020});
-    const auto instructions = gandon::decode_instructions(image, address, 64);
-    gandon::DecompilerOptions options;
-    options.language = gandon::DecompileLanguage::C;
+    const auto instructions = caliper::decode_instructions(image, address, 64);
+    caliper::DecompilerOptions options;
+    options.language = caliper::DecompileLanguage::C;
     options.windows_abi = true;
     options.arg_count_of = [](std::uint64_t a) -> int { return a == 0x401010 ? 3 : -1; };
-    const auto r = gandon::decompile_function(image, "caller", address, instructions, options);
+    const auto r = caliper::decompile_function(image, "caller", address, instructions, options);
     CHECK("interproc ok", r.ok, r.error);
     CHECK("interproc call present", contains(r.text, "sub_401010("), r.text);
     CHECK("interproc has args", !contains(r.text, "sub_401010()"), r.text);
@@ -285,30 +286,30 @@ void test_stdcall_convention_from_ret_imm() {
 }
 
 void test_unsupported_architecture_is_rejected() {
-    gandon::BinaryImage image;
-    image.architecture = gandon::MachineArchitecture::ARM64;
-    std::vector<gandon::Instruction> none;
-    const auto r = gandon::decompile_function(image, "f", 0x1000, none);
+    caliper::BinaryImage image;
+    image.architecture = caliper::MachineArchitecture::ARM64;
+    std::vector<caliper::Instruction> none;
+    const auto r = caliper::decompile_function(image, "f", 0x1000, none);
     assert(!r.ok && !r.error.empty());
 }
 
 void test_cpp_and_csharp_language_modes() {
     // 1. Virtual call + RTTI class/method reconstruction in C++ and C#
-    gandon::BinaryImage pe;
-    pe.format = gandon::BinaryFormat::PE;
-    pe.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage pe;
+    pe.format = caliper::BinaryFormat::PE;
+    pe.architecture = caliper::MachineArchitecture::X64;
     pe.is_64_bit = true;
     pe.image_base = 0x140000000;
     pe.entry_point = 0x140001000;
 
-    const std::vector<gandon::Instruction> vcall_insns = {
+    const std::vector<caliper::Instruction> vcall_insns = {
         {0x140001000, 3, "mov", "rax, qword ptr [rcx]", {}},
         {0x140001003, 5, "mov", "edx, 5", {}},
         {0x140001008, 2, "call", "qword ptr [rax]", {}},
         {0x14000100A, 1, "ret", "", {}},
     };
 
-    gandon::DecompilerOptions opts;
+    caliper::DecompilerOptions opts;
     opts.windows_abi = true;
     opts.vtable_class_at[0x140010000] = "ui::Widget";
     opts.method_owner[0x140001000] = {"ui::Widget", 1, 0x140010000};
@@ -318,39 +319,274 @@ void test_cpp_and_csharp_language_modes() {
         return {};
     };
 
-    opts.language = gandon::DecompileLanguage::Cpp;
-    const auto cpp_res = gandon::decompile_function(pe, "sub_140001000", 0x140001000, vcall_insns, opts);
+    opts.language = caliper::DecompileLanguage::Cpp;
+    const auto cpp_res = caliper::decompile_function(pe, "sub_140001000", 0x140001000, vcall_insns, opts);
     if (!cpp_res.ok || !contains(cpp_res.text, "// C++ class: ui::Widget") || !contains(cpp_res.text, "this->Update(5)")) {
         fail("test_cpp_and_csharp_language_modes (C++ vcall)", cpp_res.text);
     }
 
-    opts.language = gandon::DecompileLanguage::CSharp;
-    const auto cs_res = gandon::decompile_function(pe, "sub_140001000", 0x140001000, vcall_insns, opts);
+    opts.language = caliper::DecompileLanguage::CSharp;
+    const auto cs_res = caliper::decompile_function(pe, "sub_140001000", 0x140001000, vcall_insns, opts);
     if (!cs_res.ok || !contains(cs_res.text, "// C# class: ui.Widget") ||
         !contains(cs_res.text, "public unsafe") || !contains(cs_res.text, "this.Update(5)")) {
         fail("test_cpp_and_csharp_language_modes (C# vcall)", cs_res.text);
     }
 
     // 2. Cast & static function formatting across C, C++, C#
-    const std::vector<gandon::Instruction> arith_insns = {
+    const std::vector<caliper::Instruction> arith_insns = {
         {0x140002000, 3, "imul", "esi, edx", {}},
         {0x140002003, 2, "add", "esi, edi", {}},
         {0x140002005, 2, "mov", "eax, esi", {}},
         {0x140002007, 1, "ret", "", {}},
     };
-    gandon::DecompilerOptions arith_opts;
+    caliper::DecompilerOptions arith_opts;
     arith_opts.windows_abi = false;
 
-    arith_opts.language = gandon::DecompileLanguage::Cpp;
-    const auto cpp_arith = gandon::decompile_function(pe, "calc", 0x140002000, arith_insns, arith_opts);
+    arith_opts.language = caliper::DecompileLanguage::Cpp;
+    const auto cpp_arith = caliper::decompile_function(pe, "calc", 0x140002000, arith_insns, arith_opts);
     if (!cpp_arith.ok || !contains(cpp_arith.text, "static_cast<uint32_t>(")) {
         fail("test_cpp_and_csharp_language_modes (C++ cast)", cpp_arith.text);
     }
 
-    arith_opts.language = gandon::DecompileLanguage::CSharp;
-    const auto cs_arith = gandon::decompile_function(pe, "calc", 0x140002000, arith_insns, arith_opts);
+    arith_opts.language = caliper::DecompileLanguage::CSharp;
+    const auto cs_arith = caliper::decompile_function(pe, "calc", 0x140002000, arith_insns, arith_opts);
     if (!cs_arith.ok || !contains(cs_arith.text, "public static unsafe long calc(") || !contains(cs_arith.text, "(uint)(")) {
         fail("test_cpp_and_csharp_language_modes (C# cast)", cs_arith.text);
+    }
+}
+
+void test_x86_32_cdecl_stdcall_and_languages() {
+    caliper::BinaryImage x86;
+    x86.format = caliper::BinaryFormat::PE;
+    x86.architecture = caliper::MachineArchitecture::X86;
+    x86.is_64_bit = false;
+    x86.image_base = 0x400000;
+    x86.entry_point = 0x401000;
+
+    // 32-bit __stdcall function: int32_t __stdcall add32(int32_t a1, int32_t a2) { return a1 + a2; }
+    const std::vector<caliper::Instruction> stdcall_insns = {
+        {0x401000, 1, "push", "ebp", {}},
+        {0x401001, 2, "mov", "ebp, esp", {}},
+        {0x401003, 3, "mov", "eax, dword ptr [ebp + 8]", {}},
+        {0x401006, 3, "add", "eax, dword ptr [ebp + 0xc]", {}},
+        {0x401009, 1, "pop", "ebp", {}},
+        {0x40100A, 3, "ret", "8", {}},
+    };
+    caliper::DecompilerOptions opts;
+    opts.windows_abi = true;
+    opts.language = caliper::DecompileLanguage::C;
+    const auto c_res = caliper::decompile_function(x86, "add32", 0x401000, stdcall_insns, opts);
+    if (!c_res.ok || c_res.convention != "__stdcall" ||
+        !contains(c_res.text, "int32_t __stdcall add32(int32_t a1, int32_t a2)") ||
+        !contains(c_res.text, "return a1 + a2;")) {
+        fail("test_x86_32_cdecl_stdcall_and_languages (stdcall C)", c_res.text);
+    }
+
+    opts.language = caliper::DecompileLanguage::CSharp;
+    const auto cs_res = caliper::decompile_function(x86, "add32", 0x401000, stdcall_insns, opts);
+    if (!cs_res.ok || !contains(cs_res.text, "public static unsafe int add32(int a1, int a2)")) {
+        fail("test_x86_32_cdecl_stdcall_and_languages (stdcall C#)", cs_res.text);
+    }
+
+    // 32-bit __cdecl caller pushing 2 args onto stack before call
+    const std::vector<caliper::Instruction> cdecl_insns = {
+        {0x401100, 2, "push", "2", {}},
+        {0x401102, 2, "push", "1", {}},
+        {0x401104, 5, "call", "0x401000", {}},
+        {0x401109, 3, "add", "esp, 8", {}},
+        {0x40110C, 1, "ret", "", {}},
+    };
+    opts.language = caliper::DecompileLanguage::Cpp;
+    const auto caller_res = caliper::decompile_function(x86, "caller32", 0x401100, cdecl_insns, opts);
+    if (!caller_res.ok || caller_res.convention != "__cdecl" ||
+        !contains(caller_res.text, "sub_401000(1, 2)")) {
+        fail("test_x86_32_cdecl_stdcall_and_languages (cdecl stack args)", caller_res.text);
+    }
+}
+
+void test_hexrays_helpers_and_for_loop() {
+    caliper::BinaryImage x64;
+    x64.format = caliper::BinaryFormat::PE;
+    x64.architecture = caliper::MachineArchitecture::X64;
+    x64.is_64_bit = true;
+    x64.image_base = 0x140000000;
+    x64.entry_point = 0x140001000;
+
+    // rol + bswap + self-xor zero folding
+    const std::vector<caliper::Instruction> helper_insns = {
+        {0x140001000, 2, "xor", "edx, edx", {}},
+        {0x140001002, 2, "mov", "eax, ecx", {}},
+        {0x140001004, 3, "rol", "eax, 7", {}},
+        {0x140001007, 2, "bswap", "eax", {}},
+        {0x140001009, 2, "add", "eax, edx", {}},
+        {0x14000100B, 1, "ret", "", {}},
+    };
+    caliper::DecompilerOptions opts;
+    opts.windows_abi = true;
+    opts.language = caliper::DecompileLanguage::Cpp;
+    const auto cpp_res = caliper::decompile_function(x64, "hash_step", 0x140001000, helper_insns, opts);
+    if (!cpp_res.ok || !contains(cpp_res.text, "__ROL4__") || !contains(cpp_res.text, "_byteswap_ulong")) {
+        fail("test_hexrays_helpers_and_for_loop (C++ rol/bswap)", cpp_res.text);
+    }
+    opts.language = caliper::DecompileLanguage::CSharp;
+    const auto cs_res = caliper::decompile_function(x64, "hash_step", 0x140001000, helper_insns, opts);
+    if (!cs_res.ok || !contains(cs_res.text, "BitOperations.RotateLeft") || !contains(cs_res.text, "BinaryPrimitives.ReverseEndianness")) {
+        fail("test_hexrays_helpers_and_for_loop (C# rol/bswap)", cs_res.text);
+    }
+
+    // Simple counted loop: esi = 0; while (esi < edi) { eax += esi; esi++; } -> for (...)
+    const std::vector<caliper::Instruction> loop_insns = {
+        {0x140003000, 2, "xor", "eax, eax", {}},
+        {0x140003002, 2, "xor", "ecx, ecx", {}},
+        {0x140003004, 2, "jmp", "0x14000300C", {}},
+        {0x140003006, 2, "add", "eax, ecx", {}},
+        {0x140003008, 2, "inc", "ecx", {}},
+        {0x14000300A, 2, "nop", "", {}},
+        {0x14000300C, 2, "cmp", "ecx, edx", {}},
+        {0x14000300E, 2, "jl", "0x140003006", {}},
+        {0x140003010, 1, "ret", "", {}},
+    };
+    opts.language = caliper::DecompileLanguage::Cpp;
+    const auto for_res = caliper::decompile_function(x64, "sum_n", 0x140003000, loop_insns, opts);
+    if (!for_res.ok || !contains(for_res.text, "for (")) {
+        fail("test_hexrays_helpers_and_for_loop (for loop)", for_res.text);
+    }
+}
+
+void test_ssa_microcode_phi_constprop_dce() {
+    using namespace caliper;
+    MicroGraph mg;
+    mg.blocks.resize(4);
+    // Diamond CFG: 0 -> {1, 2} -> 3
+    mg.blocks[0] = {0, 0x1000, {}, {1, 2}, {
+        {MOp::Mov, {MopKind::Reg, "r1", 0, 0, 4}, {MopKind::Imm, {}, 10, 0, 4}, {}, {}, {}, 0x1000},
+        {MOp::Add, {MopKind::Reg, "dead", 0, 0, 4}, {MopKind::Reg, "r1", 0, 0, 4}, {MopKind::Imm, {}, 5, 0, 4}, {}, {}, 0x1004},
+        {MOp::Jcc, {}, {}, {MopKind::Reg, "r2", 0, 0, 4}, {}, "taken=blk_1", 0x1008},
+    }};
+    mg.blocks[1] = {1, 0x1010, {0}, {3}, {
+        {MOp::Mov, {MopKind::Reg, "r0", 0, 0, 4}, {MopKind::Imm, {}, 42, 0, 4}, {}, {}, {}, 0x1010},
+        {MOp::Jmp, {}, {}, {}, {}, "blk_3", 0x1014},
+    }};
+    mg.blocks[2] = {2, 0x1020, {0}, {3}, {
+        {MOp::Add, {MopKind::Reg, "r0", 0, 0, 4}, {MopKind::Reg, "r1", 0, 0, 4}, {MopKind::Imm, {}, 1, 0, 4}, {}, {}, 0x1020},
+        {MOp::Jmp, {}, {}, {}, {}, "blk_3", 0x1024},
+    }};
+    mg.blocks[3] = {3, 0x1030, {1, 2}, {}, {
+        {MOp::Ret, {}, {}, {MopKind::Reg, "r0", 0, 0, 4}, {}, {}, 0x1030},
+    }};
+
+    run_ssa_microcode_pipeline(mg);
+    const std::string dump = format_microcode(mg);
+    if (mg.maturity != MicroMaturity::GlbOpt || mg.phi_count < 1 || mg.ssa_defs < 3 ||
+        mg.folded_constants < 1 || mg.dead_removed < 1 ||
+        !contains(dump, "phi r0#") || !contains(dump, "MMAT_GLBOPT")) {
+        fail("test_ssa_microcode_phi_constprop_dce (MicroGraph)", dump);
+    }
+
+    // Verify emit_microcode integration inside decompile_function
+    BinaryImage img;
+    img.format = BinaryFormat::PE;
+    img.architecture = MachineArchitecture::X64;
+    img.is_64_bit = true;
+    img.image_base = 0x140000000;
+    const std::vector<Instruction> insns = {
+        {0x140001000, 3, "add", "ecx, edx", {}},
+        {0x140001003, 2, "mov", "eax, ecx", {}},
+        {0x140001005, 1, "ret", "", {}},
+    };
+    DecompilerOptions opts;
+    opts.emit_microcode = true;
+    const auto res = decompile_function(img, "f", 0x140001000, insns, opts);
+    if (!res.ok || !contains(res.microcode, "MMAT_GLBOPT") || !contains(res.microcode, "ret ")) {
+        fail("test_ssa_microcode_phi_constprop_dce (emit_microcode)", res.microcode);
+    }
+}
+
+void test_arm32_decompilation_and_languages() {
+    caliper::BinaryImage arm32;
+    arm32.format = caliper::BinaryFormat::ELF;
+    arm32.architecture = caliper::MachineArchitecture::ARM;
+    arm32.is_64_bit = false;
+    arm32.image_base = 0x10000;
+    arm32.entry_point = 0x10000;
+
+    // 1. Real ARM32 machine code via Capstone: add r0, r0, r1 (0xe0800001); bx lr (0xe12fff1e)
+    const std::uint8_t code[] = {0x01, 0x00, 0x80, 0xe0, 0x1e, 0xff, 0x2f, 0xe1};
+    arm32.bytes.assign(sizeof(code) + 0x100, 0);
+    std::memcpy(arm32.bytes.data(), code, sizeof(code));
+    arm32.sections.push_back({".text", 0, static_cast<std::uint32_t>(sizeof(code) + 0x100),
+                              0, static_cast<std::uint32_t>(sizeof(code) + 0x100), 0x60000020});
+    const auto decoded = caliper::decode_instructions(arm32, 0x10000, 16);
+    if (decoded.size() < 2) fail("test_arm32_decompilation_and_languages (Capstone decode)", "decoded < 2");
+
+    caliper::DecompilerOptions opts;
+    opts.windows_abi = false;
+    opts.language = caliper::DecompileLanguage::C;
+    const auto c_res = caliper::decompile_function(arm32, "arm32_add", 0x10000, decoded, opts);
+    if (!c_res.ok || c_res.convention != "AAPCS" || !contains(c_res.text, "int32_t arm32_add(") || !contains(c_res.text, "return ")) {
+        fail("test_arm32_decompilation_and_languages (C raw)", c_res.text);
+    }
+
+    // 2. Branch + C# mode on ARM32
+    const std::vector<caliper::Instruction> branch_insns = {
+        {0x10100, 4, "cmp", "r0, #0", {}},
+        {0x10104, 4, "beq", "0x10110", {}},
+        {0x10108, 4, "add", "r0, r0, r1", {}},
+        {0x1010C, 4, "bx", "lr", {}},
+        {0x10110, 4, "mov", "r0, #7", {}},
+        {0x10114, 4, "bx", "lr", {}},
+    };
+    opts.language = caliper::DecompileLanguage::CSharp;
+    const auto cs_res = caliper::decompile_function(arm32, "arm32_sel", 0x10100, branch_insns, opts);
+    if (!cs_res.ok || !contains(cs_res.text, "public static unsafe int arm32_sel(") || !contains(cs_res.text, "if (")) {
+        fail("test_arm32_decompilation_and_languages (C# branch)", cs_res.text);
+    }
+}
+
+void test_riscv_decompilation_and_languages() {
+    caliper::BinaryImage rv64;
+    rv64.format = caliper::BinaryFormat::ELF;
+    rv64.architecture = caliper::MachineArchitecture::RISCV;
+    rv64.is_64_bit = true;
+    rv64.image_base = 0x10000;
+    rv64.entry_point = 0x10000;
+
+    // 1. Real RV64 machine code via Capstone: add a0, a0, a1 (0x00b50533); ret (0x00008067)
+    const std::uint8_t code[] = {0x33, 0x05, 0xb5, 0x00, 0x67, 0x80, 0x00, 0x00};
+    rv64.bytes.assign(sizeof(code) + 0x100, 0);
+    std::memcpy(rv64.bytes.data(), code, sizeof(code));
+    rv64.sections.push_back({".text", 0, static_cast<std::uint32_t>(sizeof(code) + 0x100),
+                             0, static_cast<std::uint32_t>(sizeof(code) + 0x100), 0x60000020});
+    const auto decoded = caliper::decode_instructions(rv64, 0x10000, 16);
+    if (decoded.size() < 2) fail("test_riscv_decompilation_and_languages (Capstone decode)", "decoded < 2");
+
+    caliper::DecompilerOptions opts;
+    opts.windows_abi = false;
+    opts.language = caliper::DecompileLanguage::Cpp;
+    const auto cpp_res = caliper::decompile_function(rv64, "rv64_add", 0x10000, decoded, opts);
+    if (!cpp_res.ok || cpp_res.convention != "RV64" || !contains(cpp_res.text, "int64_t rv64_add(") || !contains(cpp_res.text, "return ")) {
+        fail("test_riscv_decompilation_and_languages (RV64 C++)", cpp_res.text);
+    }
+
+    // 2. RV32 with x0 zero hardwiring + branch + stack store/load in C#
+    caliper::BinaryImage rv32 = rv64;
+    rv32.is_64_bit = false;
+    const std::vector<caliper::Instruction> rv_insns = {
+        {0x20000, 4, "addi", "sp, sp, -16", {}},
+        {0x20004, 4, "sw", "a0, 0(sp)", {}},
+        {0x20008, 4, "lw", "t0, 0(sp)", {}},
+        {0x2000C, 4, "blt", "t0, a1, 0x20018", {}},
+        {0x20010, 4, "addi", "a0, zero, 1", {}},
+        {0x20014, 4, "j", "0x2001C", {}},
+        {0x20018, 4, "add", "a0, t0, a1", {}},
+        {0x2001C, 4, "addi", "sp, sp, 16", {}},
+        {0x20020, 4, "ret", "", {}},
+    };
+    opts.language = caliper::DecompileLanguage::CSharp;
+    const auto rv32_res = caliper::decompile_function(rv32, "rv32_calc", 0x20000, rv_insns, opts);
+    if (!rv32_res.ok || rv32_res.convention != "RV32" ||
+        !contains(rv32_res.text, "public static unsafe int rv32_calc(") || !contains(rv32_res.text, "if (")) {
+        fail("test_riscv_decompilation_and_languages (RV32 C#)", rv32_res.text);
     }
 }
 } // namespace
@@ -373,6 +609,11 @@ int main() {
     test_stdcall_convention_from_ret_imm();
     test_unsupported_architecture_is_rejected();
     test_cpp_and_csharp_language_modes();
+    test_x86_32_cdecl_stdcall_and_languages();
+    test_hexrays_helpers_and_for_loop();
+    test_ssa_microcode_phi_constprop_dce();
+    test_arm32_decompilation_and_languages();
+    test_riscv_decompilation_and_languages();
     std::puts("decompiler tests passed");
     return 0;
 }

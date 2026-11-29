@@ -1,0 +1,6 @@
+1 ICON "../assets/caliper.ico"
+101 RCDATA "../assets/about_art.png"
+102 RCDATA "../assets/quickstart_logo.png"
+
+// Explicit UAC manifest, shared by MSVC and MinGW builds.
+1 24 "caliper_gui.manifest"

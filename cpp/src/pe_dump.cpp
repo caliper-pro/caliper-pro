@@ -1,10 +1,10 @@
-#include "gandon/pe_dump.hpp"
+#include "caliper/pe_dump.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <map>
 
-namespace gandon::pe_dump {
+namespace caliper::pe_dump {
 namespace {
 
 std::uint16_t rd16(const std::vector<std::uint8_t>& b, std::size_t o) {
@@ -228,4 +228,4 @@ ImportRebuildResult rebuild_imports(const std::vector<std::uint8_t>& pe, std::ui
     return out;
 }
 
-} // namespace gandon::pe_dump
+} // namespace caliper::pe_dump

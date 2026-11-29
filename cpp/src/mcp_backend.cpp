@@ -1,14 +1,14 @@
-// Gandon-PRO MCP backend: a one-shot CLI that loads a binary, runs one
+// Caliper-Pro MCP backend: a one-shot CLI that loads a binary, runs one
 // analysis command against it and prints a single JSON object to stdout.
-// This is the thin bridge the Python MCP server (mcp/gandon_mcp_server.py)
+// This is the thin bridge the Python MCP server (mcp/caliper_mcp_server.py)
 // shells out to; it exists so the MCP server does not need to re-implement
-// any analysis logic - everything comes from gandon_core / ida_views /
+// any analysis logic - everything comes from caliper_core / ida_views /
 // decompiler / auto_analysis, the same code the GUI uses.
-#include "gandon/core.hpp"
-#include "gandon/ida_views.hpp"
-#include "gandon/image_tables.hpp"
-#include "gandon/decompiler.hpp"
-#include "gandon/auto_analysis.hpp"
+#include "caliper/core.hpp"
+#include "caliper/ida_views.hpp"
+#include "caliper/image_tables.hpp"
+#include "caliper/decompiler.hpp"
+#include "caliper/auto_analysis.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -99,18 +99,18 @@ std::string read_all_stdin_arg(int argc, char** argv, int index) {
 
 // Finds the address for a name: a custom/renamed label, a function name, an
 // import or an export. Falls back to parsing the text as a hex/decimal number.
-std::optional<std::uint64_t> resolve_target(const gandon::AnalysisDatabase& db, const std::string& text) {
+std::optional<std::uint64_t> resolve_target(const caliper::AnalysisDatabase& db, const std::string& text) {
     if (const auto address = parse_address(text)) {
         if (db.image().va_to_file_offset(*address) || db.function_at(*address)) return address;
     }
     for (const auto& function : db.functions()) if (function.name == text) return function.start;
     for (const auto& symbol : db.image().symbols) if (symbol.name == text) return symbol.address;
-    for (const auto& entry : gandon::parse_imports(db.image())) if (entry.name == text) return entry.iat;
-    for (const auto& entry : gandon::parse_exports(db.image())) if (entry.name == text) return entry.address;
+    for (const auto& entry : caliper::parse_imports(db.image())) if (entry.name == text) return entry.iat;
+    for (const auto& entry : caliper::parse_exports(db.image())) if (entry.name == text) return entry.address;
     return parse_address(text);
 }
 
-void write_functions(JsonWriter& json, const gandon::AnalysisDatabase& db, std::size_t limit) {
+void write_functions(JsonWriter& json, const caliper::AnalysisDatabase& db, std::size_t limit) {
     json.key("functions"); json.begin_array();
     std::size_t count = 0;
     for (const auto& function : db.functions()) {
@@ -129,7 +129,7 @@ void write_functions(JsonWriter& json, const gandon::AnalysisDatabase& db, std::
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cerr << "usage: gandon_mcp_backend <binary> <command> [args...]\n"
+        std::cerr << "usage: caliper_mcp_backend <binary> <command> [args...]\n"
                      "commands: info | functions [limit] | disasm <addr> [count] | listing <addr> |\n"
                      "          decompile <addr|name> [address_comments] | xrefs_to <addr> | xrefs_from <addr> |\n"
                      "          strings [min_len] | imports | exports | resources | segments | hex <addr> [rows] |\n"
@@ -140,10 +140,10 @@ int main(int argc, char** argv) {
     const std::string binary_path = argv[1];
     const std::string command = argv[2];
 
-    gandon::BinaryImage image;
+    caliper::BinaryImage image;
     std::string error;
     if (!image.load(binary_path, error)) return fail("could not load binary: " + error);
-    gandon::AnalysisDatabase db(std::move(image));
+    caliper::AnalysisDatabase db(std::move(image));
     db.discover_basic_xrefs();
 
     std::ostringstream buffer;
@@ -154,8 +154,8 @@ int main(int argc, char** argv) {
     if (command == "info") {
         const auto& img = db.image();
         json.key("path"); json.value(img.path.string());
-        json.key("format"); json.value(img.format == gandon::BinaryFormat::PE ? "PE" : img.format == gandon::BinaryFormat::ELF ? "ELF" : "unknown");
-        json.key("architecture"); json.value(img.architecture == gandon::MachineArchitecture::X64 ? "x64" : img.architecture == gandon::MachineArchitecture::X86 ? "x86" : img.architecture == gandon::MachineArchitecture::ARM64 ? "arm64" : "unknown");
+        json.key("format"); json.value(img.format == caliper::BinaryFormat::PE ? "PE" : img.format == caliper::BinaryFormat::ELF ? "ELF" : "unknown");
+        json.key("architecture"); json.value(img.architecture == caliper::MachineArchitecture::X64 ? "x64" : img.architecture == caliper::MachineArchitecture::X86 ? "x86" : img.architecture == caliper::MachineArchitecture::ARM64 ? "arm64" : "unknown");
         json.key("is_64_bit"); json.value(img.is_64_bit);
         json.key("image_base"); json.value_hex(img.image_base);
         json.key("entry_point"); json.value_hex(img.entry_point);
@@ -182,8 +182,8 @@ int main(int argc, char** argv) {
         if (!target) return fail("could not resolve address/name: " + std::string(argv[3]));
         const auto count_text = read_all_stdin_arg(argc, argv, 4);
         const std::size_t count = count_text.empty() ? 40 : static_cast<std::size_t>(std::strtoull(count_text.c_str(), nullptr, 10));
-        const auto instructions = gandon::decode_x64(db.image(), *target, count);
-        gandon::IdaViews views(db);
+        const auto instructions = caliper::decode_x64(db.image(), *target, count);
+        caliper::IdaViews views(db);
         json.key("address"); json.value_hex(*target);
         json.key("instructions"); json.begin_array();
         for (const auto& instruction : instructions) {
@@ -202,7 +202,7 @@ int main(int argc, char** argv) {
         if (argc < 4) return fail("listing needs an address");
         const auto target = resolve_target(db, argv[3]);
         if (!target) return fail("could not resolve address/name: " + std::string(argv[3]));
-        gandon::IdaViews views(db);
+        caliper::IdaViews views(db);
         json.key("address"); json.value_hex(*target);
         json.key("listing"); json.value(views.listing(*target));
     } else if (command == "decompile") {
@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
         const auto target = resolve_target(db, argv[3]);
         if (!target) return fail("could not resolve address/name: " + std::string(argv[3]));
         const bool comments = argc > 4 && std::string(argv[4]) == "1";
-        const auto result = gandon::decompile_function_at(db, *target, comments);
+        const auto result = caliper::decompile_function_at(db, *target, comments);
         json.key("address"); json.value_hex(*target);
         json.key("decompiled"); json.value(result.ok);
         if (!result.ok) { json.key("error"); json.value(result.error); }
@@ -223,7 +223,7 @@ int main(int argc, char** argv) {
         if (argc < 4) return fail(command + " needs an address");
         const auto target = resolve_target(db, argv[3]);
         if (!target) return fail("could not resolve address/name: " + std::string(argv[3]));
-        gandon::IdaViews views(db);
+        caliper::IdaViews views(db);
         json.key("address"); json.value_hex(*target);
         json.key("xrefs"); json.begin_array();
         for (const auto& xref : db.xrefs()) {
@@ -241,11 +241,11 @@ int main(int argc, char** argv) {
     } else if (command == "strings") {
         const auto min_text = read_all_stdin_arg(argc, argv, 3);
         const std::size_t min_len = min_text.empty() ? 5 : static_cast<std::size_t>(std::strtoull(min_text.c_str(), nullptr, 10));
-        gandon::IdaViews views(db);
+        caliper::IdaViews views(db);
         json.key("text"); json.value(views.strings(min_len));
     } else if (command == "imports") {
         json.key("imports"); json.begin_array();
-        for (const auto& entry : gandon::parse_imports(db.image())) {
+        for (const auto& entry : caliper::parse_imports(db.image())) {
             json.begin_object();
             json.key("library"); json.value(entry.library);
             json.key("name"); json.value(entry.name);
@@ -256,7 +256,7 @@ int main(int argc, char** argv) {
         json.end_array();
     } else if (command == "exports") {
         json.key("exports"); json.begin_array();
-        for (const auto& entry : gandon::parse_exports(db.image())) {
+        for (const auto& entry : caliper::parse_exports(db.image())) {
             json.begin_object();
             json.key("name"); json.value(entry.name);
             json.key("address"); json.value_hex(entry.address);
@@ -266,10 +266,10 @@ int main(int argc, char** argv) {
         }
         json.end_array();
     } else if (command == "resources") {
-        gandon::IdaViews views(db);
+        caliper::IdaViews views(db);
         json.key("text"); json.value(views.resources());
     } else if (command == "segments") {
-        gandon::IdaViews views(db);
+        caliper::IdaViews views(db);
         json.key("text"); json.value(views.segments());
     } else if (command == "hex") {
         if (argc < 4) return fail("hex needs an address");
@@ -277,7 +277,7 @@ int main(int argc, char** argv) {
         if (!target) return fail("could not resolve address/name: " + std::string(argv[3]));
         const auto rows_text = read_all_stdin_arg(argc, argv, 4);
         const std::size_t rows = rows_text.empty() ? 16 : static_cast<std::size_t>(std::strtoull(rows_text.c_str(), nullptr, 10));
-        gandon::IdaViews views(db);
+        caliper::IdaViews views(db);
         json.key("address"); json.value_hex(*target);
         json.key("hex"); json.value(views.hex_view(*target, rows));
     } else if (command == "search_bytes") {
@@ -307,7 +307,7 @@ int main(int argc, char** argv) {
         json.end_array();
     } else if (command == "auto_analysis") {
         const auto before = db.functions().size();
-        const auto report = gandon::run_auto_analysis(db);
+        const auto report = caliper::run_auto_analysis(db);
         json.key("functions_before"); json.value(static_cast<std::uint64_t>(before));
         json.key("functions_after"); json.value(static_cast<std::uint64_t>(db.functions().size()));
         json.key("functions_added"); json.value(static_cast<std::uint64_t>(report.functions_added));
@@ -329,7 +329,7 @@ int main(int argc, char** argv) {
         if (!target) return fail("could not resolve address/name: " + std::string(argv[3]));
         const auto depth_text = read_all_stdin_arg(argc, argv, 4);
         const int max_depth = depth_text.empty() ? 2 : static_cast<int>(std::strtoul(depth_text.c_str(), nullptr, 10));
-        gandon::IdaViews views(db);
+        caliper::IdaViews views(db);
         json.key("address"); json.value_hex(*target);
         json.key("edges"); json.begin_array();
         std::vector<std::pair<std::uint64_t, int>> queue{{*target, 0}};

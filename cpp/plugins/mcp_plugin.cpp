@@ -1,12 +1,12 @@
-// Gandon-PRO MCP plugin: an in-process MCP server, the same idea as
+// Caliper-Pro MCP plugin: an in-process MCP server, the same idea as
 // ida-multi-mcp's IDA-side plugin - it lives inside the already-running,
 // already-analyzed GUI process and exposes the LIVE database (the user's
 // renames, comments, patches, auto-analysis) over the network, rather than
 // re-loading the binary from scratch per call the way the standalone
-// gandon_mcp_backend.exe / gandon_mcp_server.py bridge does.
+// caliper_mcp_backend.exe / caliper_mcp_server.py bridge does.
 //
 // Load it from the running GUI: Tools -> Plugins -> Load Native DLL Plugins
-// (it must sit next to gandon_gui.exe). It starts listening immediately;
+// (it must sit next to caliper_gui.exe). It starts listening immediately;
 // Tools -> Plugins also gets an "MCP Server Status" action that reports the
 // URL and whether a client has connected yet.
 //
@@ -14,7 +14,7 @@
 // per POST to /mcp; GET /health is a plain liveness check). No external
 // dependencies: hand-rolled HTTP parsing, JSON parsing and JSON writing,
 // winsock2 sockets.
-#include "gandon/plugin_api.h"
+#include "caliper/plugin_api.h"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -37,12 +37,12 @@
 
 namespace {
 
-constexpr const char* SERVER_NAME = "gandon-pro-plugin";
+constexpr const char* SERVER_NAME = "caliper-pro-plugin";
 constexpr const char* SERVER_VERSION = "1.1.0";
 constexpr const char* PROTOCOL_VERSION = "2024-11-05";
 constexpr int DEFAULT_PORT = 8766; // different default from the standalone server (8765), so both can run together
 
-const GandonPluginHost* g_host = nullptr;
+const CaliperPluginHost* g_host = nullptr;
 std::atomic<bool> g_running{false};
 std::thread g_server_thread;
 SOCKET g_listen_socket = INVALID_SOCKET;
@@ -55,8 +55,8 @@ std::atomic<unsigned> g_requests_served{0};
 // on a large binary. Running it on the request-handling thread would hold up
 // that one HTTP connection for the whole run (tolerable) AND, since the
 // server accepts one connection at a time, every other client until it's
-// done. `gandon_auto_analysis(async=true)` instead hands the call to its own
-// detached thread and returns immediately; gandon_analysis_status/_wait poll
+// done. `caliper_auto_analysis(async=true)` instead hands the call to its own
+// detached thread and returns immediately; caliper_analysis_status/_wait poll
 // it, the same shape as ida-multi-mcp's analysis_status/analysis_wait.
 std::mutex g_analysis_mutex;
 std::atomic<bool> g_analysis_running{false};
@@ -339,7 +339,7 @@ std::string tool_xrefs(const JsonValue& args) {
     out << "{\"address\":\"" << hex_u64(address) << "\",\"xrefs\":[";
     bool first = true;
     for (uint64_t i = 0; i < count; ++i) {
-        GandonXrefView xref{};
+        CaliperXrefView xref{};
         if (!g_host->xref_at(g_host->user_data, i, &xref)) continue;
         if ((want_to && xref.to != address) || (!want_to && xref.from != address)) continue;
         if (!first) out << ','; first = false;
@@ -359,7 +359,7 @@ std::string tool_functions(const JsonValue& args) {
     bool first = true;
     uint64_t emitted = 0;
     for (uint64_t i = offset; i < count && emitted < limit; ++i) {
-        GandonFunctionView function{};
+        CaliperFunctionView function{};
         if (!g_host->function_at(g_host->user_data, i, &function)) continue;
         if (!first) out << ','; first = false;
         out << "{\"start\":\"" << hex_u64(function.start) << "\",\"name\":\"" << json_escape(function.name ? function.name : "") << "\"}";
@@ -387,7 +387,7 @@ std::string tool_decompile_to_file(const JsonValue& args) {
     if (!file) throw ToolError("could not create file: " + path);
     uint64_t written = 0, failed = 0, emitted = 0;
     for (uint64_t i = offset; i < count && emitted < limit; ++i, ++emitted) {
-        GandonFunctionView function{};
+        CaliperFunctionView function{};
         if (!g_host->function_at(g_host->user_data, i, &function)) continue;
         int ok = 0;
         const auto pseudocode = g_host->decompile_at(g_host->user_data, function.start, comments ? 1 : 0, &ok);
@@ -413,7 +413,7 @@ std::string tool_disasm(const JsonValue& args) {
     const auto function_total = g_host->function_count(g_host->user_data);
     uint64_t function_index = UINT64_MAX, best_start = 0;
     for (uint64_t i = 0; i < function_total; ++i) {
-        GandonFunctionView function{};
+        CaliperFunctionView function{};
         if (!g_host->function_at(g_host->user_data, i, &function)) continue;
         if (function.start <= address && function.start >= best_start) { best_start = function.start; function_index = i; }
     }
@@ -425,7 +425,7 @@ std::string tool_disasm(const JsonValue& args) {
     uint64_t emitted = 0;
     bool seen_start = false;
     for (uint64_t i = 0; i < instruction_total && emitted < count; ++i) {
-        GandonInstructionView instruction{};
+        CaliperInstructionView instruction{};
         if (!g_host->function_instruction_at(g_host->user_data, function_index, i, &instruction)) continue;
         if (!seen_start) { if (instruction.address != address) continue; seen_start = true; }
         if (!first) out << ','; first = false;
@@ -593,31 +593,31 @@ const char* ADDR_SCHEMA_REQ =
 
 const std::map<std::string, Tool>& tools() {
     static const std::map<std::string, Tool> table = {
-        {"gandon_info", {"Live binary info: format, architecture, entry point, sections, function/xref counts of the currently open database.", "{\"type\":\"object\",\"properties\":{}}", tool_info}},
-        {"gandon_resolve_address", {"Resolve a name/label/hex/decimal text to an address, the same way Jump to Address does.", ADDR_SCHEMA_REQ, tool_resolve}},
-        {"gandon_list_functions", {"List discovered functions (start, name), paginated for large binaries. Response includes 'total' and 'truncated'.", "{\"type\":\"object\",\"properties\":{\"offset\":{\"type\":\"integer\",\"description\":\"Index of the first function to return (default 0).\"},\"limit\":{\"type\":\"integer\",\"description\":\"Max functions to return (default 200).\"}}}", tool_functions}},
-        {"gandon_decompile_to_file", {"Decompile a range of functions straight to a file on disk instead of returning them over the wire - use this instead of looping gandon_decompile on a large binary.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Output file path, written by the plugin process.\"},\"offset\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\",\"description\":\"Max functions to decompile (default: all remaining).\"},\"address_comments\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}", tool_decompile_to_file}},
-        {"gandon_disasm", {"Disassemble instructions starting at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\"}},\"required\":[\"address\"]}", tool_disasm}},
-        {"gandon_listing", {"Full IDA-style text listing of the function containing an address.", ADDR_SCHEMA_REQ, tool_listing}},
-        {"gandon_decompile", {"Decompile one function (x86/x64) to C-like pseudocode, using the live database (your renames/comments are reflected).", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"address_comments\":{\"type\":\"boolean\"}},\"required\":[\"address\"]}", tool_decompile}},
-        {"gandon_xrefs", {"Cross-references to or from an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"direction\":{\"type\":\"string\",\"enum\":[\"to\",\"from\"]}},\"required\":[\"address\"]}", tool_xrefs}},
-        {"gandon_strings", {"Strings embedded in the binary.", "{\"type\":\"object\",\"properties\":{\"min_length\":{\"type\":\"integer\"}}}", tool_strings}},
-        {"gandon_imports", {"Imported functions.", "{\"type\":\"object\",\"properties\":{}}", tool_imports}},
-        {"gandon_exports", {"Exported functions.", "{\"type\":\"object\",\"properties\":{}}", tool_exports}},
-        {"gandon_resources", {"PE resource directory as text.", "{\"type\":\"object\",\"properties\":{}}", tool_resources}},
-        {"gandon_segments", {"Memory segments/sections overview.", "{\"type\":\"object\",\"properties\":{}}", tool_segments}},
-        {"gandon_hex", {"Hex dump starting at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"rows\":{\"type\":\"integer\"}},\"required\":[\"address\"]}", tool_hex}},
-        {"gandon_search_bytes", {"Search the open file for a byte pattern ('??' wildcard byte).", "{\"type\":\"object\",\"properties\":{\"pattern\":{\"type\":\"string\"}},\"required\":[\"pattern\"]}", tool_search_bytes}},
-        {"gandon_search_text", {"Search the open file for an ASCII substring.", "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}", tool_search_text}},
-        {"gandon_auto_analysis", {"Run recursive-descent auto-analysis on the live database (same as the menu action). With 'async':true, starts it on a background thread and returns immediately - poll with gandon_analysis_status or gandon_analysis_wait (this can take minutes on a large binary and otherwise would hold up the connection, like IDA's analysis).", "{\"type\":\"object\",\"properties\":{\"async\":{\"type\":\"boolean\"}}}", tool_auto_analysis}},
-        {"gandon_analysis_status", {"Non-blocking check of a background auto-analysis started with gandon_auto_analysis(async=true).", "{\"type\":\"object\",\"properties\":{}}", tool_analysis_status}},
-        {"gandon_analysis_wait", {"Block (up to timeout_seconds) until a background auto-analysis finishes, then return its result.", "{\"type\":\"object\",\"properties\":{\"timeout_seconds\":{\"type\":\"integer\"}}}", tool_analysis_wait}},
-        {"gandon_rename", {"Rename a function/label at an address in the live database (visible in the GUI immediately).", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"}},\"required\":[\"address\",\"name\"]}", tool_rename}},
-        {"gandon_add_comment", {"Set a comment at an address in the live database.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"comment\":{\"type\":\"string\"}},\"required\":[\"address\"]}", tool_comment}},
-        {"gandon_patch_bytes", {"Patch bytes at an address IN THE OPEN GUI SESSION (pushes an undo entry; Ctrl+Z reverts it). 'bytes' is space-separated hex, e.g. '90 90'.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"bytes\":{\"type\":\"string\"}},\"required\":[\"address\",\"bytes\"]}", tool_patch}},
-        {"gandon_navigate", {"Jump the GUI's current view to an address (like clicking it), for visual follow-along.", ADDR_SCHEMA_REQ, tool_navigate}},
-        {"gandon_save_database", {"Save the live session (renames, comments, patches, bookmarks, graph layout) to a .gnd file, like File > Save Database - checkpoint before closing the GUI.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}", tool_save_database}},
-        {"gandon_load_database", {"Replace the live session from a .gnd file saved earlier with gandon_save_database or File > Save Database (native format only, not the legacy Python JSON one).", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}", tool_load_database}},
+        {"caliper_info", {"Live binary info: format, architecture, entry point, sections, function/xref counts of the currently open database.", "{\"type\":\"object\",\"properties\":{}}", tool_info}},
+        {"caliper_resolve_address", {"Resolve a name/label/hex/decimal text to an address, the same way Jump to Address does.", ADDR_SCHEMA_REQ, tool_resolve}},
+        {"caliper_list_functions", {"List discovered functions (start, name), paginated for large binaries. Response includes 'total' and 'truncated'.", "{\"type\":\"object\",\"properties\":{\"offset\":{\"type\":\"integer\",\"description\":\"Index of the first function to return (default 0).\"},\"limit\":{\"type\":\"integer\",\"description\":\"Max functions to return (default 200).\"}}}", tool_functions}},
+        {"caliper_decompile_to_file", {"Decompile a range of functions straight to a file on disk instead of returning them over the wire - use this instead of looping caliper_decompile on a large binary.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Output file path, written by the plugin process.\"},\"offset\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\",\"description\":\"Max functions to decompile (default: all remaining).\"},\"address_comments\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}", tool_decompile_to_file}},
+        {"caliper_disasm", {"Disassemble instructions starting at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\"}},\"required\":[\"address\"]}", tool_disasm}},
+        {"caliper_listing", {"Full IDA-style text listing of the function containing an address.", ADDR_SCHEMA_REQ, tool_listing}},
+        {"caliper_decompile", {"Decompile one function (x86/x64) to C-like pseudocode, using the live database (your renames/comments are reflected).", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"address_comments\":{\"type\":\"boolean\"}},\"required\":[\"address\"]}", tool_decompile}},
+        {"caliper_xrefs", {"Cross-references to or from an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"direction\":{\"type\":\"string\",\"enum\":[\"to\",\"from\"]}},\"required\":[\"address\"]}", tool_xrefs}},
+        {"caliper_strings", {"Strings embedded in the binary.", "{\"type\":\"object\",\"properties\":{\"min_length\":{\"type\":\"integer\"}}}", tool_strings}},
+        {"caliper_imports", {"Imported functions.", "{\"type\":\"object\",\"properties\":{}}", tool_imports}},
+        {"caliper_exports", {"Exported functions.", "{\"type\":\"object\",\"properties\":{}}", tool_exports}},
+        {"caliper_resources", {"PE resource directory as text.", "{\"type\":\"object\",\"properties\":{}}", tool_resources}},
+        {"caliper_segments", {"Memory segments/sections overview.", "{\"type\":\"object\",\"properties\":{}}", tool_segments}},
+        {"caliper_hex", {"Hex dump starting at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"rows\":{\"type\":\"integer\"}},\"required\":[\"address\"]}", tool_hex}},
+        {"caliper_search_bytes", {"Search the open file for a byte pattern ('??' wildcard byte).", "{\"type\":\"object\",\"properties\":{\"pattern\":{\"type\":\"string\"}},\"required\":[\"pattern\"]}", tool_search_bytes}},
+        {"caliper_search_text", {"Search the open file for an ASCII substring.", "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}", tool_search_text}},
+        {"caliper_auto_analysis", {"Run recursive-descent auto-analysis on the live database (same as the menu action). With 'async':true, starts it on a background thread and returns immediately - poll with caliper_analysis_status or caliper_analysis_wait (this can take minutes on a large binary and otherwise would hold up the connection, like IDA's analysis).", "{\"type\":\"object\",\"properties\":{\"async\":{\"type\":\"boolean\"}}}", tool_auto_analysis}},
+        {"caliper_analysis_status", {"Non-blocking check of a background auto-analysis started with caliper_auto_analysis(async=true).", "{\"type\":\"object\",\"properties\":{}}", tool_analysis_status}},
+        {"caliper_analysis_wait", {"Block (up to timeout_seconds) until a background auto-analysis finishes, then return its result.", "{\"type\":\"object\",\"properties\":{\"timeout_seconds\":{\"type\":\"integer\"}}}", tool_analysis_wait}},
+        {"caliper_rename", {"Rename a function/label at an address in the live database (visible in the GUI immediately).", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"}},\"required\":[\"address\",\"name\"]}", tool_rename}},
+        {"caliper_add_comment", {"Set a comment at an address in the live database.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"comment\":{\"type\":\"string\"}},\"required\":[\"address\"]}", tool_comment}},
+        {"caliper_patch_bytes", {"Patch bytes at an address IN THE OPEN GUI SESSION (pushes an undo entry; Ctrl+Z reverts it). 'bytes' is space-separated hex, e.g. '90 90'.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"bytes\":{\"type\":\"string\"}},\"required\":[\"address\",\"bytes\"]}", tool_patch}},
+        {"caliper_navigate", {"Jump the GUI's current view to an address (like clicking it), for visual follow-along.", ADDR_SCHEMA_REQ, tool_navigate}},
+        {"caliper_save_database", {"Save the live session (renames, comments, patches, bookmarks, graph layout) to a .gnd file, like File > Save Database - checkpoint before closing the GUI.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}", tool_save_database}},
+        {"caliper_load_database", {"Replace the live session from a .gnd file saved earlier with caliper_save_database or File > Save Database (native format only, not the legacy Python JSON one).", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}", tool_load_database}},
     };
     return table;
 }
@@ -840,18 +840,18 @@ void show_status(void*) {
 
 } // namespace
 
-extern "C" GANDON_PLUGIN_EXPORT int GandonPluginInit(const GandonPluginHost* host, GandonPluginInfo* info) {
-    if (!host || !info || host->api_version != GANDON_PLUGIN_API_VERSION) return 0;
+extern "C" CALIPER_PLUGIN_EXPORT int CaliperPluginInit(const CaliperPluginHost* host, CaliperPluginInfo* info) {
+    if (!host || !info || host->api_version != CALIPER_PLUGIN_API_VERSION) return 0;
     g_host = host;
-    info->api_version = GANDON_PLUGIN_API_VERSION;
+    info->api_version = CALIPER_PLUGIN_API_VERSION;
     info->name = "MCP Server";
     info->version = SERVER_VERSION;
 
     // Optional overrides via environment variables, set before launching
-    // gandon_gui.exe, e.g.:  set GANDON_MCP_PORT=9000 && gandon_gui.exe
-    if (const char* port_env = std::getenv("GANDON_MCP_PORT")) g_port = std::atoi(port_env);
-    if (const char* host_env = std::getenv("GANDON_MCP_HOST")) g_bind_host = host_env;
-    if (const char* token_env = std::getenv("GANDON_MCP_TOKEN")) g_token = token_env;
+    // caliper_gui.exe, e.g.:  set CALIPER_MCP_PORT=9000 && caliper_gui.exe
+    if (const char* port_env = std::getenv("CALIPER_MCP_PORT")) g_port = std::atoi(port_env);
+    if (const char* host_env = std::getenv("CALIPER_MCP_HOST")) g_bind_host = host_env;
+    if (const char* token_env = std::getenv("CALIPER_MCP_TOKEN")) g_token = token_env;
 
     if (host->register_action) host->register_action(host->user_data, "Plugins", "MCP Server Status", show_status, nullptr);
 
@@ -860,7 +860,7 @@ extern "C" GANDON_PLUGIN_EXPORT int GandonPluginInit(const GandonPluginHost* hos
     return 1;
 }
 
-extern "C" GANDON_PLUGIN_EXPORT void GandonPluginShutdown() {
+extern "C" CALIPER_PLUGIN_EXPORT void CaliperPluginShutdown() {
     g_running = false;
     if (g_listen_socket != INVALID_SOCKET) {
         // Unblock accept() by connecting to ourselves once.

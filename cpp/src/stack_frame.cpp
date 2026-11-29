@@ -1,4 +1,4 @@
-#include "gandon/stack_frame.hpp"
+#include "caliper/stack_frame.hpp"
 
 #include <algorithm>
 #include <array>
@@ -7,7 +7,7 @@
 #include <sstream>
 #include <unordered_map>
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 std::string hex(std::uint64_t value) {
@@ -318,4 +318,4 @@ StackFrame analyze_stack_frame(const Function& function, bool is_64_bit, bool ar
     return frame;
 }
 
-} // namespace gandon
+} // namespace caliper

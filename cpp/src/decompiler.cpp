@@ -4,10 +4,11 @@
 // SSA-like temporaries -> inlining / dead-code elimination -> liveness over
 // register variables -> region structuring (if / while / do-while / break /
 // continue, goto only as a last resort) -> C-like text.
-#include "gandon/decompiler.hpp"
-#include "gandon/image_tables.hpp"
-#include "gandon/rtti.hpp"
-#include "gandon/stack_frame.hpp"
+#include "caliper/decompiler.hpp"
+#include "caliper/image_tables.hpp"
+#include "caliper/microcode.hpp"
+#include "caliper/rtti.hpp"
+#include "caliper/stack_frame.hpp"
 
 #include <algorithm>
 #include <array>
@@ -34,7 +35,7 @@
 #include <dbghelp.h>
 #endif
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 // ---------------------------------------------------------------------------
@@ -180,6 +181,7 @@ EP bin(const std::string& op, EP l, EP r) {
             return bin("+", l->a[0], konst(l->a[1]->imm + r->imm));
     }
     if (op == "-") {
+        if (same(l, r)) return konst(0);
         if (l->kind == K::Frame && r->kind == K::Frame) return konst(static_cast<std::uint64_t>(frame_offset(l) - frame_offset(r)));
     }
     if (op == "*" && is_const(r)) {
@@ -300,14 +302,106 @@ constexpr int kRax = 0, kRcx = 1, kRdx = 2, kRbx = 3, kRsp = 4, kRbp = 5, kRsi =
 constexpr int kXmmBase = 16;
 // AArch64 mode: x0..x30 are indices 0..30 and sp is 31 (the x86 register tables below are not used).
 thread_local bool g_arm = false;
+thread_local bool g_arm32 = false;
+thread_local bool g_riscv = false;
+thread_local bool g_riscv_64 = true;
+thread_local bool g_x86_32 = false;
+inline int ptr_size() { return (g_x86_32 || g_arm32 || (g_riscv && !g_riscv_64)) ? 4 : 8; }
 inline int xmm_base() { return g_arm ? 64 : 16; }
 constexpr int kArmSp = 31, kArmFp = 29, kArmLr = 30;
 constexpr int kRegCount = 32;
 
 std::string canonical_name(int index) {
     if (g_arm) return index == kArmSp ? std::string("sp") : "x" + std::to_string(index);
+    if (g_arm32) {
+        if (index == 13) return "sp";
+        if (index == 14) return "lr";
+        if (index == 15) return "pc";
+        return "r" + std::to_string(index);
+    }
+    if (g_riscv) return "x" + std::to_string(index);
     if (index < 16) return kGp64[index];
     return "xmm" + std::to_string(index - kXmmBase);
+}
+
+std::string trim(const std::string& s);
+
+int parse_arm32_reg(std::string s) {
+    s = trim(s);
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (s == "sp") return 13;
+    if (s == "lr") return 14;
+    if (s == "pc") return 15;
+    if (s == "fp") return 11;
+    if (s == "ip") return 12;
+    if (s == "sl") return 10;
+    if (s == "sb") return 9;
+    if (s.size() >= 2 && s[0] == 'r' && std::all_of(s.begin() + 1, s.end(), [](unsigned char c) { return std::isdigit(c); })) {
+        const int idx = std::stoi(s.substr(1));
+        return (idx >= 0 && idx <= 15) ? idx : -1;
+    }
+    return -1;
+}
+
+std::string arm32_cond_suffix(const std::string& m) {
+    static const std::map<std::string, std::string> cc{
+        {"beq", "e"}, {"bne", "ne"}, {"blt", "l"}, {"ble", "le"}, {"bgt", "g"}, {"bge", "ge"},
+        {"blo", "b"}, {"bcc", "b"}, {"bhs", "ae"}, {"bcs", "ae"}, {"bls", "be"}, {"bhi", "a"},
+        {"bmi", "s"}, {"bpl", "ns"},
+        {"b.eq", "e"}, {"b.ne", "ne"}, {"b.lt", "l"}, {"b.le", "le"}, {"b.gt", "g"}, {"b.ge", "ge"},
+        {"b.lo", "b"}, {"b.cc", "b"}, {"b.hs", "ae"}, {"b.cs", "ae"}, {"b.ls", "be"}, {"b.hi", "a"}};
+    const auto it = cc.find(m);
+    return it == cc.end() ? std::string() : it->second;
+}
+
+bool arm32_is_ender(const Instruction& ins) {
+    if (ins.mnemonic == "bx") return parse_arm32_reg(ins.operands) == 14;
+    if (ins.mnemonic == "pop") return ins.operands.find("pc") != std::string::npos;
+    if (ins.mnemonic == "mov") {
+        const auto pos = ins.operands.find(',');
+        if (pos != std::string::npos && parse_arm32_reg(ins.operands.substr(0, pos)) == 15) return true;
+    }
+    return false;
+}
+
+std::optional<std::uint64_t> parse_branch_target_last_op(const std::string& ops) {
+    if (ops.empty()) return std::nullopt;
+    const auto comma = ops.rfind(',');
+    std::string t = trim(comma == std::string::npos ? ops : ops.substr(comma + 1));
+    if (!t.empty() && t[0] == '#') t = trim(t.substr(1));
+    try {
+        std::size_t idx = 0;
+        const auto v = std::stoull(t, &idx, 0);
+        if (idx == t.size()) return v;
+    } catch (...) {}
+    return std::nullopt;
+}
+
+int parse_rv_reg(std::string s) {
+    s = trim(s);
+    static const std::unordered_map<std::string, int> abi{
+        {"zero", 0}, {"ra", 1}, {"sp", 2}, {"gp", 3}, {"tp", 4},
+        {"t0", 5}, {"t1", 6}, {"t2", 7}, {"s0", 8}, {"fp", 8}, {"s1", 9},
+        {"a0", 10}, {"a1", 11}, {"a2", 12}, {"a3", 13}, {"a4", 14}, {"a5", 15}, {"a6", 16}, {"a7", 17},
+        {"s2", 18}, {"s3", 19}, {"s4", 20}, {"s5", 21}, {"s6", 22}, {"s7", 23}, {"s8", 24}, {"s9", 25}, {"s10", 26}, {"s11", 27},
+        {"t3", 28}, {"t4", 29}, {"t5", 30}, {"t6", 31}};
+    if (const auto it = abi.find(s); it != abi.end()) return it->second;
+    if (s.size() >= 2 && s[0] == 'x' && std::all_of(s.begin() + 1, s.end(), [](unsigned char c) { return std::isdigit(c); })) {
+        const int idx = std::stoi(s.substr(1));
+        return (idx >= 0 && idx < 32) ? idx : -1;
+    }
+    return -1;
+}
+
+bool rv_is_cond_branch(const std::string& m) {
+    return m == "beq" || m == "bne" || m == "blt" || m == "bge" || m == "bltu" || m == "bgeu" ||
+           m == "beqz" || m == "bnez" || m == "blez" || m == "bgez" || m == "bltz" || m == "bgtz";
+}
+
+bool rv_is_ender(const Instruction& ins) {
+    if (ins.mnemonic == "ret" || ins.mnemonic == "ebreak") return true;
+    if (ins.mnemonic == "jr" && parse_rv_reg(ins.operands) == 1) return true;
+    return false;
 }
 
 struct RegRef { int index{-1}; int size{8}; bool high{false}; };
@@ -909,10 +1003,22 @@ std::string hex(std::uint64_t v) { char b[32]; std::snprintf(b, sizeof b, "0x%ll
 class Lifter {
 public:
     Lifter(Ctx& cx, Block& block, int index) : cx_(cx), block_(block), index_(index) {
-        for (int i = 0; i < kRegCount; ++i) cur_[i] = var(canonical_name(i), i >= xmm_base() ? 16 : 8);
+        const int gsz = ptr_size();
+        for (int i = 0; i < kRegCount; ++i) cur_[i] = var(canonical_name(i), i >= xmm_base() ? 16 : gsz);
         if (g_arm) {
             cur_[kArmSp] = block.entry_rsp ? block.entry_rsp : frame(0);
             cur_[kArmFp] = block.entry_rbp ? block.entry_rbp : var("x29");
+            return;
+        }
+        if (g_arm32) {
+            cur_[13] = block.entry_rsp ? block.entry_rsp : frame(0);
+            cur_[11] = block.entry_rbp ? block.entry_rbp : var("r11", 4);
+            return;
+        }
+        if (g_riscv) {
+            cur_[0] = konst(0, gsz);
+            cur_[2] = block.entry_rsp ? block.entry_rsp : frame(0);
+            cur_[8] = block.entry_rbp ? block.entry_rbp : var("x8", gsz);
             return;
         }
         cur_[kRsp] = block.entry_rsp ? block.entry_rsp : frame(0);
@@ -978,7 +1084,7 @@ private:
     EP read_reg(const RegRef& r) {
         EP base = cur_[r.index];
         if (r.index >= xmm_base()) return base;
-        if (r.size == 8) return base;
+        if (r.size == 8 || (g_x86_32 && r.size == 4)) return base;
         if (r.high) return cast(1, false, bin(">>", base, konst(8)));
         return cast(r.size, false, base);
     }
@@ -1001,7 +1107,10 @@ private:
     void write_reg(const RegRef& r, const EP& value) {
         if (r.index >= xmm_base()) { write_full(r.index, simple(value) ? value : materialize(value, 16)); return; }
         if (r.size == 8) { write_full(r.index, simple(value) ? value : materialize(value)); return; }
-        if (r.size == 4) { const auto v = cast(4, false, value); write_full(r.index, simple(v) ? v : materialize(v, 4)); return; }
+        if (r.size == 4) {
+            if (g_x86_32) { write_full(r.index, simple(value) ? value : materialize(value, 4)); return; }
+            const auto v = cast(4, false, value); write_full(r.index, simple(v) ? v : materialize(v, 4)); return;
+        }
         const EP old = cur_[r.index];
         if (old->kind == K::Const && old->imm == 0 && !r.high) {
             write_full(r.index, materialize(cast(r.size, false, value), r.size)); return;
@@ -1039,7 +1148,7 @@ private:
         if (b.type == Operand::T::Reg) return b.reg.size;
         if (a.type == Operand::T::Mem && a.mem.size) return a.mem.size;
         if (b.type == Operand::T::Mem && b.mem.size) return b.mem.size;
-        return 8;
+        return ptr_size();
     }
     EP read_operand(const Operand& op, int size, std::uint64_t next) {
         switch (op.type) {
@@ -1058,7 +1167,7 @@ private:
         if (op.type == Operand::T::Mem) {
             const int s = op.mem.size ? op.mem.size : size;
             const EP addr = address_of(op.mem, next);
-            emit_store(s, addr, s < 8 ? cast(s, false, value) : value);
+            emit_store(s, addr, s < ptr_size() ? cast(s, false, value) : value);
         }
     }
 
@@ -1130,14 +1239,46 @@ private:
     // ---- calls
     EP callee_args_call(const std::string& direct_name, const EP& indirect, std::uint32_t arg_mask,
                         std::uint64_t direct_address = 0) {
-        const std::vector<int> regs = g_arm ? std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7}
-                                            : cx_.options.windows_abi ? std::vector<int>{kRcx, kRdx, 8, 9} : std::vector<int>{kRdi, kRsi, kRdx, kRcx, 8, 9};
-        const int register_args = static_cast<int>(regs.size());
-        int count = 0;
         const std::string stripped = strip_import_decoration(direct_name);
         const auto known = known_arg_counts().find(stripped);
         int interprocedural = -1;
         if (direct_address && cx_.options.arg_count_of) interprocedural = cx_.options.arg_count_of(direct_address);
+
+        if (g_x86_32) {
+            int max_args = 6;
+            if (known != known_arg_counts().end()) max_args = known->second;
+            else if (const auto proto = api_prototypes().find(stripped); proto != api_prototypes().end())
+                max_args = static_cast<int>(proto->second.params.size());
+            else if (interprocedural >= 0) max_args = (std::min)(interprocedural, 8);
+
+            std::vector<EP> args;
+            if (cur_[kRsp]->kind == K::Frame && max_args > 0) {
+                const std::int64_t sp = frame_offset(cur_[kRsp]);
+                std::size_t erase_from = block_.stmts.size();
+                for (int slot = 0; slot < max_args; ++slot) {
+                    if (erase_from == 0) break;
+                    const auto& st = block_.stmts[erase_from - 1];
+                    if (st.type == Stmt::T::Store && st.addr && st.addr->kind == K::Frame &&
+                        frame_offset(st.addr) == sp + 4 * slot) {
+                        args.push_back(st.value);
+                        --erase_from;
+                    } else break;
+                }
+                if (erase_from < block_.stmts.size()) block_.stmts.resize(erase_from);
+            }
+            if (known != known_arg_counts().end() || api_prototypes().contains(stripped)) {
+                while (static_cast<int>(args.size()) < max_args) args.push_back(konst(0, 4));
+            }
+            for (const auto& a : args) visit(a, [&](const EP& n) { if (n->kind == K::Frame) cx_.frame_escape = true; });
+            return indirect ? call_indirect(indirect, std::move(args)) : call_direct(direct_name, std::move(args));
+        }
+
+        const std::vector<int> regs = g_arm ? std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7}
+                                            : g_arm32 ? std::vector<int>{0, 1, 2, 3}
+                                            : g_riscv ? std::vector<int>{10, 11, 12, 13, 14, 15, 16, 17}
+                                            : cx_.options.windows_abi ? std::vector<int>{kRcx, kRdx, 8, 9} : std::vector<int>{kRdi, kRsi, kRdx, kRcx, 8, 9};
+        const int register_args = static_cast<int>(regs.size());
+        int count = 0;
         if (known != known_arg_counts().end()) count = known->second;
         else if (const auto proto = api_prototypes().find(stripped); proto != api_prototypes().end())
             count = static_cast<int>(proto->second.params.size());
@@ -1190,6 +1331,9 @@ private:
             const auto slot = next + static_cast<std::uint64_t>(target.mem.disp);
             const auto n = cx_.options.name_of(slot);
             if (!n.empty()) direct = n;
+        } else if (g_x86_32 && target.type == Operand::T::Mem && target.mem.base < 0 && target.mem.index < 0 && cx_.options.name_of) {
+            const auto n = cx_.options.name_of(static_cast<std::uint64_t>(target.mem.disp));
+            if (!n.empty()) direct = n;
         }
         // The stack-cookie check is pure prologue/epilogue bookkeeping that the
         // compiler inserts; it preserves all registers, so dropping the call keeps
@@ -1197,16 +1341,17 @@ private:
         if (!direct.empty() && strip_import_decoration(direct) == "__security_check_cookie") return;
         if (direct.empty()) {
             indirect = target.type == Operand::T::Reg ? read_reg(target.reg)
-                     : target.type == Operand::T::Mem ? load(target.mem, 8, next) : konst(0);
+                     : target.type == Operand::T::Mem ? load(target.mem, ptr_size(), next) : konst(0);
         }
         const std::uint32_t mask = defined_since_call_ | block_.arg_mask_in;
         EP call = callee_args_call(direct, indirect, mask, direct_address);
         if (!direct.empty() && noreturn_names().contains(strip_import_decoration(direct))) noreturn = true;
         if (direct_address && cx_.options.is_noreturn && cx_.options.is_noreturn(direct_address)) noreturn = true;
-        const auto result = new_temp(call);
+        const auto result = new_temp(call, ptr_size());
         // Return value and clobbers.
-        for (int r = 0; r < 16; ++r) {
-            if (cx_.caller_saved.contains(r)) { cur_[r] = var(kGp64[r]); dirty_[r] = false; }
+        const int max_gpr = g_x86_32 ? 8 : 16;
+        for (int r = 0; r < max_gpr; ++r) {
+            if (cx_.caller_saved.contains(r)) { cur_[r] = var(kGp64[r], ptr_size()); dirty_[r] = false; }
         }
         for (int r = xmm_base(); r < kRegCount; ++r) { cur_[r] = var(canonical_name(r), 16); dirty_[r] = false; }
         cur_[kRax] = result; dirty_[kRax] = true; cx_.used_regs.insert("rax");
@@ -1217,6 +1362,14 @@ private:
     }
 
     EP return_value() {
+        if (g_arm32) {
+            if (!same(cur_[0], var(canonical_name(0), 4))) return cur_[0];
+            return cx_.saw_rax_write ? var(canonical_name(0), 4) : nullptr;
+        }
+        if (g_riscv) {
+            if (!same(cur_[10], var(canonical_name(10), ptr_size()))) return cur_[10];
+            return cx_.saw_rax_write ? var(canonical_name(10), ptr_size()) : nullptr;
+        }
         if (!g_arm) {
             const bool rax_set = !same(cur_[kRax], var("rax"));
             if (!rax_set && !st_.empty()) {   // long double / x87 return value
@@ -1248,6 +1401,8 @@ private:
     void lift(const Instruction& ins, std::size_t position) {
         current_address_ = ins.address;
         if (g_arm) { lift_arm(ins); return; }
+        if (g_arm32) { lift_arm32(ins); return; }
+        if (g_riscv) { lift_riscv(ins); return; }
         if (const auto sm = cx_.switch_mov.find(ins.address); sm != cx_.switch_mov.end()) switch_index_ = read_reg(RegRef{sm->second, 8, false});
         if (cx_.switch_skip.contains(ins.address) && ins.address != current_switch_jump_) return;
         const std::uint64_t next = ins.address + ins.size;
@@ -1304,27 +1459,30 @@ private:
         if (m == "call") { do_call(ins, op(0), next); return; }
 
         if (m == "push") {
-            const EP value = read_operand(op(0), 8, next);
+            const int ps = ptr_size();
+            const EP value = read_operand(op(0), ps, next);
             const bool callee_saved = op(0).type == Operand::T::Reg && cx_.callee_saved.contains(op(0).reg.index);
-            cur_[kRsp] = bin("+", cur_[kRsp], konst(~7ull));
-            if (!callee_saved) emit_store(8, cur_[kRsp], value);
+            cur_[kRsp] = bin("+", cur_[kRsp], konst(static_cast<std::uint64_t>(-ps)));
+            if (!callee_saved) emit_store(ps, cur_[kRsp], value);
             return;
         }
         if (m == "pop") {
+            const int ps = ptr_size();
             if (op(0).type == Operand::T::Reg && cx_.callee_saved.contains(op(0).reg.index)) {
-                cur_[kRsp] = bin("+", cur_[kRsp], konst(8));
-                if (op(0).reg.index != kRsp) { cur_[op(0).reg.index] = var(kGp64[op(0).reg.index]); dirty_[op(0).reg.index] = false; }
+                cur_[kRsp] = bin("+", cur_[kRsp], konst(ps));
+                if (op(0).reg.index != kRsp) { cur_[op(0).reg.index] = var(kGp64[op(0).reg.index], ps); dirty_[op(0).reg.index] = false; }
                 return;
             }
             if (cur_[kRsp]->kind == K::Frame) cx_.frame_reads.insert(frame_offset(cur_[kRsp]));
-            const EP value = new_temp(deref(8, cur_[kRsp]));
-            cur_[kRsp] = bin("+", cur_[kRsp], konst(8));
+            const EP value = new_temp(deref(ps, cur_[kRsp]), ps);
+            cur_[kRsp] = bin("+", cur_[kRsp], konst(ps));
             if (op(0).type == Operand::T::Reg) write_reg(op(0).reg, value);
             return;
         }
         if (m == "leave") {
-            cur_[kRsp] = bin("+", cur_[kRbp], konst(8));
-            cur_[kRbp] = var("rbp"); dirty_[kRbp] = false;
+            const int ps = ptr_size();
+            cur_[kRsp] = bin("+", cur_[kRbp], konst(ps));
+            cur_[kRbp] = var("rbp", ps); dirty_[kRbp] = false;
             return;
         }
 
@@ -1463,6 +1621,12 @@ private:
         if (m == "cwde") { write_reg({kRax, 4, false}, cast(4, true, cast(2, true, read_reg({kRax, 2, false})))); return; }
         if (m == "cdq") { write_reg({kRdx, 4, false}, bin(">>", signed_of(read_reg({kRax, 4, false}), 4), konst(31))); return; }
         if (m == "cqo") { write_reg({kRdx, 8, false}, bin(">>", signed_of(read_reg({kRax, 8, false}), 8), konst(63))); return; }
+        if (m == "bswap" && ops.size() == 1 && op(0).type == Operand::T::Reg) {
+            const int size = op(0).reg.size;
+            const EP v = read_reg(op(0).reg);
+            write_reg(op(0).reg, intrin(size == 8 ? "_byteswap_uint64" : "_byteswap_ulong", {v}));
+            return;
+        }
         if (m.rfind("set", 0) == 0 && ops.size() == 1 && m != "setalc") {
             const EP c = make_condition(condition_code(m, 3));
             write_operand(op(0), c, 1, next); return;
@@ -2113,6 +2277,329 @@ private:
         if (noreturn) { block_.term.type = Terminator::T::NoReturn; terminated_ = true; done_ = true; }
     }
 
+    void arm32_write(int reg, const EP& val) {
+        if (reg < 0 || reg >= 16) return;
+        if (reg == 0) cx_.saw_rax_write = true;
+        if (reg == 13 && val->kind == K::Frame) { cur_[13] = val; dirty_[13] = false; return; }
+        if (reg == 11 && val->kind == K::Frame) { cur_[11] = val; dirty_[11] = false; return; }
+        const EP mat = simple(val) ? val : materialize(val, 4);
+        cur_[reg] = mat; dirty_[reg] = true;
+        cx_.used_regs.insert(canonical_name(reg));
+        defined_since_call_ |= (1u << reg);
+    }
+
+    EP arm32_parse_val(std::string s) {
+        s = trim(s);
+        if (!s.empty() && s[0] == '#') {
+            if (const auto n = parse_number(s.substr(1))) return konst(static_cast<std::uint64_t>(*n), 4);
+        }
+        const int r = parse_arm32_reg(s);
+        if (r >= 0) return cur_[r];
+        if (const auto n = parse_number(s)) return konst(static_cast<std::uint64_t>(*n), 4);
+        return konst(0, 4);
+    }
+
+    EP arm32_mem_addr(const std::string& mem_text) {
+        const auto lb = mem_text.find('['), rb = mem_text.rfind(']');
+        if (lb == std::string::npos || rb == std::string::npos || rb <= lb) return konst(0, 4);
+        auto inner = split_operands(mem_text.substr(lb + 1, rb - lb - 1));
+        if (inner.empty()) return konst(0, 4);
+        const int base = parse_arm32_reg(inner[0]);
+        EP addr = base >= 0 ? cur_[base] : konst(0, 4);
+        if (inner.size() >= 2) addr = bin("+", addr, arm32_parse_val(inner[1]));
+        if (addr->kind == K::Frame) cx_.frame_reads.insert(frame_offset(addr));
+        return addr;
+    }
+
+    void lift_arm32(const Instruction& ins) {
+        const std::string m = ins.mnemonic;
+        const auto ops = split_operands(ins.operands);
+        const auto op_s = [&](std::size_t i) -> std::string { return i < ops.size() ? trim(ops[i]) : std::string(); };
+        const bool update_flags = m == "cmp" || m == "cmn" || m == "tst" || m == "adds" || m == "subs";
+
+        if (m == "nop" || m == "dmb" || m == "dsb" || m == "isb") return;
+        if (m == "bx") {
+            if (parse_arm32_reg(op_s(0)) == 14) {
+                block_.term.type = Terminator::T::Ret; block_.term.value = return_value(); block_.term.source = ins.address;
+                terminated_ = true; done_ = true; if (block_.term.value) cx_.saw_return_value = true; return;
+            }
+            block_.term.type = Terminator::T::IndirectJmp; block_.term.value = arm32_parse_val(op_s(0));
+            terminated_ = true; done_ = true; return;
+        }
+        if (m == "push" || m == "pop") {
+            const auto lb = ins.operands.find('{'), rb = ins.operands.rfind('}');
+            std::vector<int> regs;
+            if (lb != std::string::npos && rb != std::string::npos && rb > lb) {
+                for (const auto& part : split_operands(ins.operands.substr(lb + 1, rb - lb - 1))) {
+                    const int r = parse_arm32_reg(part);
+                    if (r >= 0) regs.push_back(r);
+                }
+            }
+            if (m == "push") {
+                for (auto it = regs.rbegin(); it != regs.rend(); ++it) {
+                    cur_[13] = bin("+", cur_[13], konst(static_cast<std::uint64_t>(-4)));
+                    if (!cx_.callee_saved.contains(*it)) emit_store(4, cur_[13], cur_[*it]);
+                }
+            } else {
+                bool pop_pc = false;
+                for (int r : regs) {
+                    if (r == 15) pop_pc = true;
+                    else if (cx_.callee_saved.contains(r)) { cur_[r] = var(canonical_name(r), 4); dirty_[r] = false; }
+                    else arm32_write(r, new_temp(deref(4, cur_[13]), 4));
+                    cur_[13] = bin("+", cur_[13], konst(4));
+                }
+                if (pop_pc) {
+                    block_.term.type = Terminator::T::Ret; block_.term.value = return_value(); block_.term.source = ins.address;
+                    terminated_ = true; done_ = true; if (block_.term.value) cx_.saw_return_value = true;
+                }
+            }
+            return;
+        }
+        if (m == "bl" || m == "blx") {
+            const auto t = parse_branch_target_last_op(ins.operands);
+            const std::string direct = t ? name_for(*t) : std::string();
+            const EP indirect = t ? EP() : arm32_parse_val(op_s(0));
+            EP call = callee_args_call(direct, indirect, defined_since_call_ | block_.arg_mask_in, t.value_or(0));
+            const auto res = new_temp(call, 4);
+            for (int r : {0, 1, 2, 3, 12}) { cur_[r] = var(canonical_name(r), 4); dirty_[r] = false; }
+            cur_[0] = res; dirty_[0] = true; cx_.saw_rax_write = true; cx_.used_regs.insert("r0");
+            defined_since_call_ = 0; block_.arg_mask_in = 0; flags_ = {};
+            return;
+        }
+        if (m == "b") {
+            if (const auto t = parse_branch_target_last_op(ins.operands)) {
+                if (!cx_.insn_at.contains(*t)) {
+                    EP call = callee_args_call(name_for(*t), {}, defined_since_call_ | block_.arg_mask_in, *t);
+                    cur_[0] = new_temp(call, 4); cx_.saw_rax_write = true;
+                    block_.term.type = Terminator::T::Ret; block_.term.value = cur_[0]; block_.term.source = ins.address;
+                    terminated_ = true; done_ = true; return;
+                }
+                block_.term.type = Terminator::T::Jmp; block_.term.taken = *t; block_.term.source = ins.address;
+                terminated_ = true; done_ = true; return;
+            }
+        }
+        if (const std::string cc = arm32_cond_suffix(m); !cc.empty()) {
+            if (const auto t = parse_branch_target_last_op(ins.operands)) {
+                block_.term.type = Terminator::T::Cond; block_.term.cond = make_condition(cc);
+                block_.term.taken = *t; block_.term.fallthrough = ins.address + ins.size;
+                block_.term.source = ins.address; terminated_ = true; done_ = true; return;
+            }
+        }
+        if ((m == "mov" || m == "mvn") && ops.size() >= 2) {
+            const int rd = parse_arm32_reg(op_s(0));
+            if (rd == 15) {
+                block_.term.type = Terminator::T::Ret; block_.term.value = return_value(); block_.term.source = ins.address;
+                terminated_ = true; done_ = true; if (block_.term.value) cx_.saw_return_value = true; return;
+            }
+            EP v = arm32_parse_val(op_s(1));
+            arm32_write(rd, m == "mvn" ? un("~", v) : v);
+            return;
+        }
+        if (m == "cmp" || m == "cmn" || m == "tst") {
+            if (ops.size() >= 2) {
+                const EP a = arm32_parse_val(op_s(0)), b = arm32_parse_val(op_s(1));
+                if (m == "tst") set_flags_test(a, b, 4);
+                else set_flags_cmp(a, m == "cmn" ? un("-", b) : b, 4);
+            }
+            return;
+        }
+        if ((m == "add" || m == "adds" || m == "sub" || m == "subs" || m == "rsb" ||
+             m == "and" || m == "orr" || m == "eor" || m == "bic" ||
+             m == "lsl" || m == "lsr" || m == "asr" || m == "ror" || m == "mul") && ops.size() >= 2) {
+            const int rd = parse_arm32_reg(op_s(0));
+            const EP a = ops.size() >= 3 ? arm32_parse_val(op_s(1)) : arm32_parse_val(op_s(0));
+            const EP b = ops.size() >= 3 ? arm32_parse_val(op_s(2)) : arm32_parse_val(op_s(1));
+            EP res;
+            if (m == "add" || m == "adds") res = bin("+", a, b);
+            else if (m == "sub" || m == "subs") res = bin("-", a, b);
+            else if (m == "rsb") res = bin("-", b, a);
+            else if (m == "mul") res = bin("*", a, b);
+            else if (m == "and") res = bin("&", a, b);
+            else if (m == "orr") res = bin("|", a, b);
+            else if (m == "eor") res = bin("^", a, b);
+            else if (m == "bic") res = bin("&", a, un("~", b));
+            else if (m == "lsl") res = bin("<<", a, b);
+            else if (m == "lsr") res = bin(">>", unsigned_of(a, 4), b);
+            else if (m == "asr") res = bin(">>", signed_of(a, 4), b);
+            else res = intrin("__ROR4__", {a, b});
+            arm32_write(rd, res);
+            if (update_flags) set_flags_result(res, 4);
+            return;
+        }
+        if ((m.rfind("ldr", 0) == 0 || m.rfind("str", 0) == 0) && ops.size() >= 2) {
+            const int sz = (m == "ldrb" || m == "ldrsb" || m == "strb") ? 1
+                         : (m == "ldrh" || m == "ldrsh" || m == "strh") ? 2 : 4;
+            const EP addr = arm32_mem_addr(ins.operands);
+            if (m[0] == 'l') {
+                EP v = new_temp(deref(sz, addr), sz);
+                if (m == "ldrsb" || m == "ldrsh") v = cast(4, true, cast(sz, true, v));
+                arm32_write(parse_arm32_reg(op_s(0)), v);
+            } else {
+                emit_store(sz, addr, sz < 4 ? cast(sz, false, arm32_parse_val(op_s(0))) : arm32_parse_val(op_s(0)));
+            }
+            return;
+        }
+        (void)update_flags;
+    }
+
+    void rv_write(int reg, const EP& val) {
+        if (reg <= 0 || reg >= 32) return; // x0/zero is hardwired to 0
+        if (reg == 10) cx_.saw_rax_write = true;
+        if (reg == 2 && val->kind == K::Frame) { cur_[2] = val; dirty_[2] = false; return; }
+        if (reg == 8 && val->kind == K::Frame) { cur_[8] = val; dirty_[8] = false; return; }
+        const int gsz = ptr_size();
+        const EP mat = simple(val) ? val : materialize(val, gsz);
+        cur_[reg] = mat; dirty_[reg] = true;
+        cx_.used_regs.insert(canonical_name(reg));
+        defined_since_call_ |= (1u << reg);
+    }
+
+    EP rv_read(int reg) const {
+        if (reg == 0) return konst(0, ptr_size());
+        if (reg > 0 && reg < 32) return cur_[reg];
+        return konst(0, ptr_size());
+    }
+
+    EP rv_parse_val(std::string s) {
+        s = trim(s);
+        const int r = parse_rv_reg(s);
+        if (r >= 0) return rv_read(r);
+        if (const auto n = parse_number(s)) return konst(static_cast<std::uint64_t>(*n), ptr_size());
+        return konst(0, ptr_size());
+    }
+
+    EP rv_mem_addr(const std::string& mem_text) {
+        const auto lp = mem_text.find('('), rp = mem_text.rfind(')');
+        if (lp == std::string::npos || rp == std::string::npos || rp <= lp) return rv_parse_val(mem_text);
+        const std::string base_s = trim(mem_text.substr(lp + 1, rp - lp - 1));
+        const std::string disp_s = trim(mem_text.substr(0, lp));
+        const int base = parse_rv_reg(base_s);
+        EP addr = base >= 0 ? rv_read(base) : konst(0, ptr_size());
+        if (!disp_s.empty()) {
+            if (const auto d = parse_number(disp_s); d && *d != 0) addr = bin("+", addr, konst(static_cast<std::uint64_t>(*d), ptr_size()));
+        }
+        if (addr->kind == K::Frame) cx_.frame_reads.insert(frame_offset(addr));
+        return addr;
+    }
+
+    void lift_riscv(const Instruction& ins) {
+        const std::string m = ins.mnemonic;
+        const auto ops = split_operands(ins.operands);
+        const auto op_s = [&](std::size_t i) -> std::string { return i < ops.size() ? trim(ops[i]) : std::string(); };
+        const int gsz = ptr_size();
+
+        if (m == "nop" || m == "fence" || m == "fence.i" || m == "ebreak") return;
+        if (m == "ret" || (m == "jr" && parse_rv_reg(op_s(0)) == 1)) {
+            block_.term.type = Terminator::T::Ret; block_.term.value = return_value(); block_.term.source = ins.address;
+            terminated_ = true; done_ = true; if (block_.term.value) cx_.saw_return_value = true; return;
+        }
+        if (m == "j") {
+            if (const auto t = parse_branch_target_last_op(ins.operands)) {
+                if (!cx_.insn_at.contains(*t)) {
+                    EP call = callee_args_call(name_for(*t), {}, defined_since_call_ | block_.arg_mask_in, *t);
+                    cur_[10] = new_temp(call, gsz); cx_.saw_rax_write = true;
+                    block_.term.type = Terminator::T::Ret; block_.term.value = cur_[10]; block_.term.source = ins.address;
+                    terminated_ = true; done_ = true; return;
+                }
+                block_.term.type = Terminator::T::Jmp; block_.term.taken = *t; block_.term.source = ins.address;
+                terminated_ = true; done_ = true; return;
+            }
+        }
+        if (m == "call" || m == "jal" || m == "jalr") {
+            // `jal target` or `jal ra, target` -> direct call; `jalr reg` / `jalr ra, disp(reg)` -> indirect call
+            const auto t = parse_branch_target_last_op(ins.operands);
+            const std::string direct = t ? name_for(*t) : std::string();
+            const EP indirect = t ? EP() : rv_mem_addr(op_s(ops.size() >= 2 ? 1 : 0));
+            EP call = callee_args_call(direct, indirect, defined_since_call_ | block_.arg_mask_in, t.value_or(0));
+            const auto res = new_temp(call, gsz);
+            for (int r = 5; r <= 7; ++r) { cur_[r] = var(canonical_name(r), gsz); dirty_[r] = false; }
+            for (int r = 10; r <= 17; ++r) { cur_[r] = var(canonical_name(r), gsz); dirty_[r] = false; }
+            for (int r = 28; r <= 31; ++r) { cur_[r] = var(canonical_name(r), gsz); dirty_[r] = false; }
+            cur_[10] = res; dirty_[10] = true; cx_.saw_rax_write = true; cx_.used_regs.insert("x10");
+            defined_since_call_ = 0; block_.arg_mask_in = 0; flags_ = {};
+            return;
+        }
+        if (rv_is_cond_branch(m)) {
+            if (const auto t = parse_branch_target_last_op(ins.operands)) {
+                EP a = rv_parse_val(op_s(0));
+                EP b = ops.size() >= 3 ? rv_parse_val(op_s(1)) : konst(0, gsz);
+                EP cond;
+                if (m == "beq" || m == "beqz") cond = bin("==", a, b);
+                else if (m == "bne" || m == "bnez") cond = bin("!=", a, b);
+                else if (m == "blt" || m == "bltz") cond = bin("<", signed_of(a, gsz), signed_of(b, gsz));
+                else if (m == "bge" || m == "bgez") cond = bin(">=", signed_of(a, gsz), signed_of(b, gsz));
+                else if (m == "blez") cond = bin("<=", signed_of(a, gsz), b);
+                else if (m == "bgtz") cond = bin(">", signed_of(a, gsz), b);
+                else if (m == "bltu") cond = bin("<", a, b);
+                else cond = bin(">=", a, b);
+                block_.term.type = Terminator::T::Cond; block_.term.cond = cond;
+                block_.term.taken = *t; block_.term.fallthrough = ins.address + ins.size;
+                block_.term.source = ins.address; terminated_ = true; done_ = true; return;
+            }
+        }
+        if ((m == "mv" || m == "li" || m == "lui" || m == "auipc" || m == "neg" || m == "not" ||
+             m == "sext.w" || m == "seqz" || m == "snez" || m == "sltz" || m == "sgtz") && ops.size() >= 2) {
+            const int rd = parse_rv_reg(op_s(0));
+            EP v = rv_parse_val(op_s(1));
+            if (m == "lui" && v->kind == K::Const) v = konst(static_cast<std::uint64_t>(v->imm) << 12, gsz);
+            else if (m == "auipc" && v->kind == K::Const) v = konst(ins.address + (static_cast<std::uint64_t>(v->imm) << 12), gsz);
+            else if (m == "neg") v = un("-", v);
+            else if (m == "not") v = un("~", v);
+            else if (m == "sext.w") v = cast(gsz, true, cast(4, true, v));
+            else if (m == "seqz") v = bin("==", v, konst(0, gsz));
+            else if (m == "snez") v = bin("!=", v, konst(0, gsz));
+            else if (m == "sltz") v = bin("<", signed_of(v, gsz), konst(0, gsz));
+            else if (m == "sgtz") v = bin(">", signed_of(v, gsz), konst(0, gsz));
+            rv_write(rd, v);
+            return;
+        }
+        if ((m == "add" || m == "addi" || m == "addw" || m == "addiw" ||
+             m == "sub" || m == "subw" || m == "mul" || m == "mulw" ||
+             m == "div" || m == "divu" || m == "divw" || m == "rem" || m == "remu" ||
+             m == "and" || m == "andi" || m == "or" || m == "ori" || m == "xor" || m == "xori" ||
+             m == "sll" || m == "slli" || m == "srl" || m == "srli" || m == "sra" || m == "srai" ||
+             m == "sllw" || m == "srlw" || m == "sraw" || m == "slt" || m == "slti" || m == "sltu" || m == "sltiu") && ops.size() >= 3) {
+            const int rd = parse_rv_reg(op_s(0));
+            const bool word32 = !m.empty() && m.back() == 'w';
+            const int w = word32 ? 4 : gsz;
+            const EP a = rv_parse_val(op_s(1)), b = rv_parse_val(op_s(2));
+            EP res;
+            if (m.rfind("add", 0) == 0) res = bin("+", a, b);
+            else if (m.rfind("sub", 0) == 0) res = bin("-", a, b);
+            else if (m.rfind("mul", 0) == 0) res = bin("*", a, b);
+            else if (m == "div" || m == "divw") res = bin("/", signed_of(a, w), signed_of(b, w));
+            else if (m == "divu") res = bin("/", a, b);
+            else if (m == "rem") res = bin("%", signed_of(a, w), signed_of(b, w));
+            else if (m == "remu") res = bin("%", a, b);
+            else if (m.rfind("and", 0) == 0) res = bin("&", a, b);
+            else if (m.rfind("or", 0) == 0) res = bin("|", a, b);
+            else if (m.rfind("xor", 0) == 0) res = bin("^", a, b);
+            else if (m.rfind("sll", 0) == 0) res = bin("<<", a, b);
+            else if (m.rfind("srl", 0) == 0) res = bin(">>", unsigned_of(a, w), b);
+            else if (m.rfind("sra", 0) == 0) res = bin(">>", signed_of(a, w), b);
+            else if (m == "slt" || m == "slti") res = bin("<", signed_of(a, gsz), signed_of(b, gsz));
+            else res = bin("<", a, b);
+            if (word32 && gsz == 8) res = cast(8, true, cast(4, true, res));
+            rv_write(rd, res);
+            return;
+        }
+        if ((m == "lb" || m == "lbu" || m == "lh" || m == "lhu" || m == "lw" || m == "lwu" || m == "ld" ||
+             m == "sb" || m == "sh" || m == "sw" || m == "sd") && ops.size() >= 2) {
+            const int sz = (m == "lb" || m == "lbu" || m == "sb") ? 1
+                         : (m == "lh" || m == "lhu" || m == "sh") ? 2
+                         : (m == "lw" || m == "lwu" || m == "sw") ? 4 : 8;
+            const EP addr = rv_mem_addr(op_s(1));
+            if (m[0] == 'l') {
+                EP v = new_temp(deref(sz, addr), sz);
+                if (m == "lb" || m == "lh" || (m == "lw" && gsz == 8)) v = cast(gsz, true, cast(sz, true, v));
+                rv_write(parse_rv_reg(op_s(0)), v);
+            } else {
+                emit_store(sz, addr, sz < gsz ? cast(sz, false, rv_parse_val(op_s(0))) : rv_parse_val(op_s(0)));
+            }
+            return;
+        }
+    }
+
     void lift_arm(const Instruction& ins) {
         if (const auto sm = cx_.switch_mov.find(ins.address); sm != cx_.switch_mov.end()) switch_index_ = cur_[sm->second];
         if (cx_.switch_skip.contains(ins.address)) return;
@@ -2725,6 +3212,54 @@ void build_blocks(Ctx& cx) {
         }
         return;
     }
+    if (g_arm32) {
+        for (std::size_t i = 0; i < cx.insns.size(); ++i) {
+            const auto& ins = cx.insns[i];
+            const bool cond = !arm32_cond_suffix(ins.mnemonic).empty();
+            const bool plain = ins.mnemonic == "b";
+            const bool ender = arm32_is_ender(ins);
+            if (cond || plain) {
+                const auto target = parse_branch_target_last_op(ins.operands);
+                if (target && cx.insn_at.contains(*target)) leaders.insert(*target);
+            }
+            if ((cond || plain || ender) && i + 1 < cx.insns.size()) leaders.insert(cx.insns[i + 1].address);
+        }
+        std::size_t k = 0;
+        while (k < cx.insns.size()) {
+            Block block; block.address = cx.insns[k].address; block.first = k;
+            std::size_t j = k + 1;
+            while (j < cx.insns.size() && !leaders.contains(cx.insns[j].address)) ++j;
+            block.last = j;
+            cx.block_at[block.address] = static_cast<int>(cx.blocks.size());
+            cx.blocks.push_back(std::move(block));
+            k = j;
+        }
+        return;
+    }
+    if (g_riscv) {
+        for (std::size_t i = 0; i < cx.insns.size(); ++i) {
+            const auto& ins = cx.insns[i];
+            const bool cond = rv_is_cond_branch(ins.mnemonic);
+            const bool plain = ins.mnemonic == "j";
+            const bool ender = rv_is_ender(ins);
+            if (cond || plain) {
+                const auto target = parse_branch_target_last_op(ins.operands);
+                if (target && cx.insn_at.contains(*target)) leaders.insert(*target);
+            }
+            if ((cond || plain || ender) && i + 1 < cx.insns.size()) leaders.insert(cx.insns[i + 1].address);
+        }
+        std::size_t k = 0;
+        while (k < cx.insns.size()) {
+            Block block; block.address = cx.insns[k].address; block.first = k;
+            std::size_t j = k + 1;
+            while (j < cx.insns.size() && !leaders.contains(cx.insns[j].address)) ++j;
+            block.last = j;
+            cx.block_at[block.address] = static_cast<int>(cx.blocks.size());
+            cx.blocks.push_back(std::move(block));
+            k = j;
+        }
+        return;
+    }
     for (const auto& [jmp, info] : cx.switches) for (const auto target : info.targets) if (cx.insn_at.contains(target)) leaders.insert(target);
     for (std::size_t i = 0; i < cx.insns.size(); ++i) {
         const auto& ins = cx.insns[i];
@@ -2787,6 +3322,34 @@ std::vector<std::vector<int>> raw_edges(const Ctx& cx) {
             if (next_block >= 0) succ[b].push_back(next_block);
             continue;
         }
+        if (g_arm32) {
+            const int next_block = b + 1 < cx.blocks.size() ? static_cast<int>(b + 1) : -1;
+            const auto target_block = [&]() -> int {
+                const auto t = parse_branch_target_last_op(last.operands);
+                if (!t) return -1;
+                const auto it = cx.block_at.find(*t);
+                return it == cx.block_at.end() ? -1 : it->second;
+            };
+            if (arm32_is_ender(last)) continue;
+            if (last.mnemonic == "b") { if (const int t = target_block(); t >= 0) succ[b].push_back(t); continue; }
+            if (!arm32_cond_suffix(last.mnemonic).empty()) { if (const int t = target_block(); t >= 0) succ[b].push_back(t); if (next_block >= 0) succ[b].push_back(next_block); continue; }
+            if (next_block >= 0) succ[b].push_back(next_block);
+            continue;
+        }
+        if (g_riscv) {
+            const int next_block = b + 1 < cx.blocks.size() ? static_cast<int>(b + 1) : -1;
+            const auto target_block = [&]() -> int {
+                const auto t = parse_branch_target_last_op(last.operands);
+                if (!t) return -1;
+                const auto it = cx.block_at.find(*t);
+                return it == cx.block_at.end() ? -1 : it->second;
+            };
+            if (rv_is_ender(last)) continue;
+            if (last.mnemonic == "j") { if (const int t = target_block(); t >= 0) succ[b].push_back(t); continue; }
+            if (rv_is_cond_branch(last.mnemonic)) { if (const int t = target_block(); t >= 0) succ[b].push_back(t); if (next_block >= 0) succ[b].push_back(next_block); continue; }
+            if (next_block >= 0) succ[b].push_back(next_block);
+            continue;
+        }
         const std::string m = base_mnemonic(last.mnemonic);
         const auto target = [&]() -> int {
             const auto o = parse_operand(last.operands);
@@ -2831,6 +3394,24 @@ void compute_arg_masks(Ctx& cx) {
                 if (dest >= 0 && dest < 32) mask |= (1u << dest);
                 continue;
             }
+            if (g_arm32) {
+                if (ins.mnemonic == "bl" || ins.mnemonic == "blx") { mask = 0; call_seen = true; continue; }
+                const auto ops_a = split_operands(ins.operands);
+                if (!ops_a.empty()) {
+                    const int r = parse_arm32_reg(ops_a[0]);
+                    if (r >= 0 && r < 16) mask |= (1u << r);
+                }
+                continue;
+            }
+            if (g_riscv) {
+                if (ins.mnemonic == "call" || ins.mnemonic == "jal" || ins.mnemonic == "jalr") { mask = 0; call_seen = true; continue; }
+                const auto ops_rv = split_operands(ins.operands);
+                if (!ops_rv.empty() && !rv_is_cond_branch(ins.mnemonic) && ins.mnemonic.rfind("s", 0) != 0) {
+                    const int r = parse_rv_reg(ops_rv[0]);
+                    if (r > 0 && r < 32) mask |= (1u << r);
+                }
+                continue;
+            }
             const std::string m = base_mnemonic(ins.mnemonic);
             if (m == "call") { mask = 0; call_seen = true; continue; }
             if (!writes_first_operand(m)) continue;
@@ -2860,6 +3441,24 @@ void init_abi(Ctx& cx) {
         cx.callee_saved = {19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, kArmSp};
         cx.arg_regs = {"x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"};
         for (int r = 0; r < 31; ++r) if (!cx.callee_saved.contains(r)) cx.caller_saved.insert(r);
+        return;
+    }
+    if (g_arm32) {
+        cx.callee_saved = {4, 5, 6, 7, 8, 9, 10, 11, 13, 14};
+        cx.arg_regs = {"r0", "r1", "r2", "r3"};
+        for (int r : {0, 1, 2, 3, 12}) cx.caller_saved.insert(r);
+        return;
+    }
+    if (g_riscv) {
+        cx.callee_saved = {1, 2, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27};
+        cx.arg_regs = {"x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17"};
+        for (int r = 1; r < 32; ++r) if (!cx.callee_saved.contains(r)) cx.caller_saved.insert(r);
+        return;
+    }
+    if (g_x86_32) {
+        cx.callee_saved = {kRbx, kRbp, kRdi, kRsi, kRsp};
+        cx.arg_regs = {};
+        for (int r = 0; r < 8; ++r) if (!cx.callee_saved.contains(r)) cx.caller_saved.insert(r);
         return;
     }
     if (cx.options.windows_abi) {
@@ -3090,6 +3689,8 @@ int register_index(const std::string& name) {
         }
         return -1;
     }
+    if (g_arm32) return parse_arm32_reg(name);
+    if (g_riscv) return parse_rv_reg(name);
     if (const auto r = parse_register(name); r && r->size == (name[0] == 'x' ? 16 : 8) && !r->high) return r->index;
     return -1;
 }
@@ -3198,8 +3799,19 @@ void frame_store_elimination(Ctx& cx) {
 }
 
 // A stack slot that merely spills an incoming argument register becomes that parameter.
-std::uint32_t promote_parameters(Ctx& cx) {
+std::uint32_t promote_parameters(Ctx& cx, std::uint32_t entry_live = 0) {
     std::uint32_t promoted = 0;
+    if (g_x86_32) {
+        int next_num = (entry_live & (1u << kRcx)) ? 2 : 1;
+        for (const std::int64_t slot : cx.frame_reads) {
+            if (slot >= 4 && slot <= 0x40 && (slot % 4) == 0 && !cx.param_slot.contains(slot)) {
+                const int n = next_num++;
+                cx.param_slot[slot] = n;
+                cx.param_size[n] = 4;
+            }
+        }
+        return 0;
+    }
     if (cx.frame_escape) return 0;
     std::set<std::string> assigned;
     for (const auto& b : cx.blocks) for (const auto& m : b.moves) assigned.insert(m.lhs->name);
@@ -3815,6 +4427,17 @@ public:
     Printer(Ctx& cx, std::uint32_t entry_live, std::string this_class = {}, std::uint64_t this_vtable = 0)
         : cx_(cx), this_class_(std::move(this_class)), this_vtable_(this_vtable) {
         const bool use_this = oop_mode() && !this_class_.empty();
+        if (g_x86_32) {
+            if (entry_live & (1u << kRcx)) {
+                rename_["rcx"] = use_this ? "this" : "a1";
+                arg_count_ = (std::max)(arg_count_, 1);
+            }
+            for (const auto& [slot, num] : cx.param_slot) {
+                (void)slot;
+                arg_count_ = (std::max)(arg_count_, num);
+            }
+            return;
+        }
         int arg = 1;
         for (const auto& reg : cx.arg_regs) {
             const int idx = register_index(reg);
@@ -3824,7 +4447,7 @@ public:
             }
             ++arg;
         }
-        if (!g_arm && cx.options.windows_abi)
+        if (!g_arm && !g_x86_32 && !g_arm32 && !g_riscv && cx.options.windows_abi)
             for (int i = 0; i < 4; ++i)
                 if (entry_live & (1u << (xmm_base() + i)) && !rename_.contains(cx.arg_regs[static_cast<std::size_t>(i)])) {
                     rename_["xmm" + std::to_string(i)] = "a" + std::to_string(i + 1);
@@ -4095,7 +4718,13 @@ public:
         case K::Deref: return deref_text(e);
         case K::Tern: return paren(expr(e->a[0], 2) + " ? " + expr(e->a[1], 1) + " : " + expr(e->a[2], 1), 1, parent);
         case K::Intrin: {
-            std::string out = e->name + "(";
+            std::string iname = e->name;
+            if (cs_mode()) {
+                if (iname == "__ROL4__" || iname == "__ROL8__" || iname == "__ROL2__" || iname == "__ROL1__") iname = "BitOperations.RotateLeft";
+                else if (iname == "__ROR4__" || iname == "__ROR8__" || iname == "__ROR2__" || iname == "__ROR1__") iname = "BitOperations.RotateRight";
+                else if (iname == "_byteswap_ulong" || iname == "_byteswap_uint64") iname = "BinaryPrimitives.ReverseEndianness";
+            }
+            std::string out = iname + "(";
             for (std::size_t i = 0; i < e->a.size(); ++i) out += (i ? ", " : "") + expr(e->a[i]);
             return out + ")";
         }
@@ -4108,7 +4737,7 @@ public:
                     const std::string obj_s = expr(obj, 13);
                     const std::string arg0_s = expr(e->a[1], 13);
                     if (same(obj, e->a[1]) || obj_s == arg0_s) {
-                        const std::size_t ptr_sz = cx_.image.is_64_bit ? 8u : 4u;
+                        const std::size_t ptr_sz = g_x86_32 ? 4u : 8u;
                         const std::size_t slot = static_cast<std::size_t>(byte_off / ptr_sz);
                         std::string vname = "vfunc_" + std::to_string(slot);
                         if (obj_s == "this" && this_vtable_ != 0) {
@@ -4232,9 +4861,43 @@ public:
         return lhs + " = " + expr(v) + ";";
     }
 
-    void print_seq(const Seq& seq, int indent, std::ostringstream& out) {
+    void print_seq(const Seq& seq, int indent, std::ostringstream& out, std::size_t limit = SIZE_MAX) {
         const std::string pad(indent * 4, ' ');
-        for (const auto& node : seq) {
+        const std::size_t count = (std::min)(seq.size(), limit);
+        for (std::size_t idx = 0; idx < count; ++idx) {
+            const auto& node = seq[idx];
+            if (idx + 1 < count && node->type == Node::T::Stmt && node->stmt.type == Stmt::T::Assign &&
+                node->stmt.lhs && node->stmt.lhs->kind == K::Var &&
+                seq[idx + 1]->type == Node::T::While && seq[idx + 1]->cond && !seq[idx + 1]->body.empty() &&
+                seq[idx + 1]->body.back()->type == Node::T::Stmt &&
+                seq[idx + 1]->body.back()->stmt.type == Stmt::T::Assign &&
+                seq[idx + 1]->body.back()->stmt.lhs &&
+                expr(seq[idx + 1]->body.back()->stmt.lhs) == expr(node->stmt.lhs)) {
+                const std::string loop_var = expr(node->stmt.lhs);
+                const std::string cond_s = expr(seq[idx + 1]->cond);
+                const Stmt& step_stmt = seq[idx + 1]->body.back()->stmt;
+                std::string step_s = stmt_text(step_stmt);
+                if (!step_s.empty() && step_s.back() == ';') step_s.pop_back();
+                if (step_stmt.value && step_stmt.value->kind == K::Bin &&
+                    (step_stmt.value->name == "+" || step_stmt.value->name == "-")) {
+                    EP base_a = step_stmt.value->a[0];
+                    while (base_a->kind == K::Cast) base_a = base_a->a[0];
+                    if (expr(base_a) == loop_var && is_const(step_stmt.value->a[1]) && step_stmt.value->a[1]->imm == 1) {
+                        step_s = loop_var + (step_stmt.value->name == "+" ? "++" : "--");
+                    }
+                }
+                const bool is_inc_dec = step_s.ends_with("++") || step_s.ends_with("--") ||
+                                        step_s.find(" += ") != std::string::npos || step_s.find(" -= ") != std::string::npos;
+                if (is_inc_dec && cond_s.find(loop_var) != std::string::npos) {
+                    std::string init_s = stmt_text(node->stmt);
+                    if (!init_s.empty() && init_s.back() == ';') init_s.pop_back();
+                    out << pad << (oop_mode() ? "for (" : "for ( ") << init_s << "; " << cond_s << "; " << step_s << (oop_mode() ? ")\n" : " )\n") << pad << "{\n";
+                    print_seq(seq[idx + 1]->body, indent + 1, out, seq[idx + 1]->body.size() - 1);
+                    out << pad << "}\n";
+                    ++idx;
+                    continue;
+                }
+            }
             switch (node->type) {
             case Node::T::Label:
                 out << "LABEL_" << hex_label(cx_.blocks[node->block].address) << ":\n"; break;
@@ -4305,7 +4968,7 @@ public:
         for (const auto& reg : used_regs_) {
             if (reg.size() >= 2 && reg[0] == 'a' && std::isdigit(static_cast<unsigned char>(reg[1]))) continue; // parameter
             const auto fp = reg_fp_.find(reg);
-            std::string type = reg.rfind("xmm", 0) == 0 ? "__m128" : "int64_t";
+            std::string type = reg.rfind("xmm", 0) == 0 ? "__m128" : (ptr_size() == 4 ? "int32_t" : "int64_t");
             if (fp != reg_fp_.end() && fp->second) type = fp_type_name(fp->second);
             if (cs_mode()) type = cs_map_type(type);
             out << "    " << type << " " << reg << ";\n";
@@ -4341,18 +5004,153 @@ private:
     std::set<int> used_params_;
 };
 
+MicroGraph build_micrograph_from_ctx(const Ctx& cx) {
+    MicroGraph mg;
+    const int n = static_cast<int>(cx.blocks.size());
+    mg.blocks.resize(n);
+    int mc_tmp = 0;
+
+    auto new_mtemp = [&](int sz) {
+        return Mop{MopKind::Temp, "mc" + std::to_string(mc_tmp++), 0, 0, sz ? sz : 8};
+    };
+
+    auto lower_expr = [&](auto& self, const EP& e, MBlock& mb, std::uint64_t addr) -> Mop {
+        if (!e) return {};
+        switch (e->kind) {
+        case K::Const: return Mop{MopKind::Imm, {}, static_cast<std::int64_t>(e->imm), 0, e->size};
+        case K::Var: return Mop{e->temp ? MopKind::Temp : MopKind::Reg, e->name, 0, 0, e->size};
+        case K::Frame: return Mop{MopKind::Frame, "sp", static_cast<std::int64_t>(e->imm), 0, 8};
+        case K::Deref: {
+            Mop ptr = self(self, e->a[0], mb, addr);
+            Mop dst = new_mtemp(e->size);
+            mb.insns.push_back({MOp::Load, dst, ptr, {}, {}, {}, addr});
+            return dst;
+        }
+        case K::Cast: {
+            Mop src = self(self, e->a[0], mb, addr);
+            Mop dst = new_mtemp(e->size);
+            mb.insns.push_back({MOp::Cast, dst, src, {}, {}, e->name, addr});
+            return dst;
+        }
+        case K::Un: {
+            Mop src = self(self, e->a[0], mb, addr);
+            Mop dst = new_mtemp(e->size ? e->size : 8);
+            mb.insns.push_back({e->name == "-" ? MOp::Sub : MOp::Xor, dst, src, Mop{MopKind::Imm, {}, e->name == "-" ? 0 : -1, 0, dst.size}, {}, e->name, addr});
+            return dst;
+        }
+        case K::Bin: {
+            Mop a = self(self, e->a[0], mb, addr);
+            Mop b = self(self, e->a[1], mb, addr);
+            MOp op = MOp::Cmp;
+            if (e->name == "+") op = MOp::Add;
+            else if (e->name == "-") op = MOp::Sub;
+            else if (e->name == "*") op = MOp::Mul;
+            else if (e->name == "/") op = MOp::Div;
+            else if (e->name == "%") op = MOp::Mod;
+            else if (e->name == "&") op = MOp::And;
+            else if (e->name == "|") op = MOp::Or;
+            else if (e->name == "^") op = MOp::Xor;
+            else if (e->name == "<<") op = MOp::Shl;
+            else if (e->name == ">>") op = MOp::Shr;
+            Mop dst = new_mtemp(e->size ? e->size : 8);
+            mb.insns.push_back({op, dst, a, b, {}, op == MOp::Cmp ? e->name : std::string(), addr});
+            return dst;
+        }
+        case K::Call: {
+            Mop dst = new_mtemp(8);
+            std::string cname = e->imm == 1 ? "<indirect>" : e->name;
+            Mop a0 = (!e->a.empty() && e->imm != 1) ? self(self, e->a[0], mb, addr)
+                   : (e->a.size() > 1 && e->imm == 1) ? self(self, e->a[1], mb, addr) : Mop{};
+            mb.insns.push_back({MOp::Call, dst, a0, {}, {}, cname, addr});
+            return dst;
+        }
+        case K::Intrin: {
+            Mop dst = new_mtemp(8);
+            Mop a0 = !e->a.empty() ? self(self, e->a[0], mb, addr) : Mop{};
+            mb.insns.push_back({MOp::Intrin, dst, a0, {}, {}, e->name, addr});
+            return dst;
+        }
+        case K::Tern: {
+            Mop a0 = self(self, e->a[0], mb, addr);
+            Mop dst = new_mtemp(8);
+            mb.insns.push_back({MOp::Mov, dst, a0, {}, {}, "?:", addr});
+            return dst;
+        }
+        }
+        return {};
+    };
+
+    for (int i = 0; i < n; ++i) {
+        const auto& src = cx.blocks[i];
+        auto& mb = mg.blocks[i];
+        mb.id = i;
+        mb.address = src.address;
+        mb.succs = src.succ;
+        for (int s : src.succ) {
+            if (s >= 0 && s < n) mg.blocks[s].preds.push_back(i);
+        }
+        if (!src.lifted) continue;
+        for (const auto& st : src.stmts) {
+            if (st.type == Stmt::T::Assign && st.lhs && st.value) {
+                Mop lhs{st.lhs->temp ? MopKind::Temp : MopKind::Reg, st.lhs->name, 0, 0, st.lhs->size};
+                Mop rhs = lower_expr(lower_expr, st.value, mb, st.source);
+                mb.insns.push_back({MOp::Mov, lhs, rhs, {}, {}, {}, st.source});
+            } else if (st.type == Stmt::T::Store && st.addr && st.value) {
+                Mop addr_m = lower_expr(lower_expr, st.addr, mb, st.source);
+                Mop val_m = lower_expr(lower_expr, st.value, mb, st.source);
+                mb.insns.push_back({MOp::Store, {}, addr_m, val_m, {}, {}, st.source});
+            } else if (st.type == Stmt::T::Eval && st.value) {
+                (void)lower_expr(lower_expr, st.value, mb, st.source);
+            }
+        }
+        for (const auto& mv : src.moves) {
+            if (mv.lhs && mv.rhs) {
+                Mop lhs{mv.lhs->temp ? MopKind::Temp : MopKind::Reg, mv.lhs->name, 0, 0, mv.lhs->size};
+                Mop rhs = lower_expr(lower_expr, mv.rhs, mb, src.term.source);
+                mb.insns.push_back({MOp::Mov, lhs, rhs, {}, {}, {}, src.term.source});
+            }
+        }
+        switch (src.term.type) {
+        case Terminator::T::Ret: {
+            Mop rv = src.term.value ? lower_expr(lower_expr, src.term.value, mb, src.term.source) : Mop{};
+            mb.insns.push_back({MOp::Ret, {}, rv, {}, {}, {}, src.term.source});
+            break;
+        }
+        case Terminator::T::Cond: {
+            Mop cv = src.term.cond ? lower_expr(lower_expr, src.term.cond, mb, src.term.source) : Mop{};
+            mb.insns.push_back({MOp::Jcc, {}, cv, {}, {}, "taken=blk_" + std::to_string(src.term.taken_block), src.term.source});
+            break;
+        }
+        case Terminator::T::Jmp:
+            mb.insns.push_back({MOp::Jmp, {}, {}, {}, {}, "blk_" + std::to_string(src.term.taken_block), src.term.source});
+            break;
+        case Terminator::T::Fall:
+            mb.insns.push_back({MOp::Jmp, {}, {}, {}, {}, "blk_" + std::to_string(src.term.fall_block), src.term.source});
+            break;
+        default: break;
+        }
+    }
+    return mg;
+}
+
 } // namespace
 
 DecompileResult decompile_function(const BinaryImage& image, const std::string& name, std::uint64_t start,
                                    const std::vector<Instruction>& instructions, const DecompilerOptions& options) {
     DecompileResult result;
-    if (image.architecture != MachineArchitecture::X64 && image.architecture != MachineArchitecture::ARM64 && image.architecture != MachineArchitecture::Unknown) {
-        result.error = "Structured decompilation currently supports x86-64 and AArch64 only."; return result;
+    if (image.architecture != MachineArchitecture::X86 && image.architecture != MachineArchitecture::X64 &&
+        image.architecture != MachineArchitecture::ARM && image.architecture != MachineArchitecture::ARM64 &&
+        image.architecture != MachineArchitecture::RISCV && image.architecture != MachineArchitecture::Unknown) {
+        result.error = "Structured decompilation currently supports x86, x86-64, ARM32, AArch64 and RISC-V only."; return result;
     }
-    if (!image.is_64_bit && image.architecture != MachineArchitecture::Unknown) {
-        result.error = "Structured decompilation currently supports 64-bit code only."; return result;
-    }
-    struct ArmScope { bool previous; explicit ArmScope(bool on) : previous(g_arm) { g_arm = on; } ~ArmScope() { g_arm = previous; } } arm_scope(image.architecture == MachineArchitecture::ARM64);
+    const bool is_arm64 = image.architecture == MachineArchitecture::ARM64;
+    const bool is_arm32 = image.architecture == MachineArchitecture::ARM;
+    const bool is_riscv = image.architecture == MachineArchitecture::RISCV;
+    const bool is_x86_32 = (image.architecture == MachineArchitecture::X86) || (!image.is_64_bit && image.architecture == MachineArchitecture::Unknown);
+    struct ArmScope { bool previous; explicit ArmScope(bool on) : previous(g_arm) { g_arm = on; } ~ArmScope() { g_arm = previous; } } arm_scope(is_arm64);
+    struct Arm32Scope { bool previous; explicit Arm32Scope(bool on) : previous(g_arm32) { g_arm32 = on; } ~Arm32Scope() { g_arm32 = previous; } } arm32_scope(is_arm32);
+    struct RvScope { bool prev, prev64; RvScope(bool on, bool b64) : prev(g_riscv), prev64(g_riscv_64) { g_riscv = on; g_riscv_64 = b64; } ~RvScope() { g_riscv = prev; g_riscv_64 = prev64; } } rv_scope(is_riscv, image.is_64_bit);
+    struct X86Scope { bool previous; explicit X86Scope(bool on) : previous(g_x86_32) { g_x86_32 = on; } ~X86Scope() { g_x86_32 = previous; } } x86_scope(is_x86_32);
     if (instructions.empty()) { result.error = "No instructions to decompile."; return result; }
 
     Ctx cx{image, options, {}, {}, {}, {}, start};
@@ -4375,8 +5173,15 @@ DecompileResult decompile_function(const BinaryImage& image, const std::string& 
     inline_all(cx);
     liveness_prune(cx);
     std::uint32_t entry_live = liveness_prune(cx);
-    entry_live |= promote_parameters(cx);
+    entry_live |= promote_parameters(cx, entry_live);
     sequentialize_moves(cx);
+
+    MicroGraph mg = build_micrograph_from_ctx(cx);
+    run_ssa_microcode_pipeline(mg);
+    result.ssa_phi_count = mg.phi_count;
+    result.ssa_folded_constants = mg.folded_constants;
+    result.ssa_dead_removed = mg.dead_removed;
+    if (options.emit_microcode) result.microcode = format_microcode(mg);
 
     for (const auto& b : cx.blocks) if (b.lifted) ++result.block_count;
 
@@ -4439,8 +5244,10 @@ DecompileResult decompile_function(const BinaryImage& image, const std::string& 
         if (is_cpp && display_name.find("::") == std::string::npos) display_name = this_class + "::" + display_name;
     }
     const bool returns_value = cx.saw_return_value;
+    const bool is_32bit_arch = ptr_size() == 4;
     if (is_cs) {
-        const char* cs_ret = cx.return_fp == 1 ? "float" : (cx.return_fp == 2 || cx.return_fp == 3) ? "double" : returns_value ? "long" : "void";
+        const char* cs_ret = cx.return_fp == 1 ? "float" : (cx.return_fp == 2 || cx.return_fp == 3) ? "double"
+                           : !returns_value ? "void" : is_32bit_arch ? "int" : "long";
         std::string method_name = Printer::cs_qualify(display_name);
         if (!this_class.empty()) {
             const std::string cls_prefix = Printer::cs_qualify(this_class) + ".";
@@ -4448,9 +5255,11 @@ DecompileResult decompile_function(const BinaryImage& image, const std::string& 
         }
         out << (this_class.empty() ? "public static unsafe " : "public unsafe ") << cs_ret << " " << method_name << "(";
     } else {
-        const char* return_type = cx.return_fp == 1 ? "float" : cx.return_fp == 2 ? "double" : cx.return_fp == 3 ? "long double" : returns_value ? "int64_t" : "void";
-        const std::string conv = (g_arm || (is_cpp && !callee_cleanup)) ? " "
+        const char* return_type = cx.return_fp == 1 ? "float" : cx.return_fp == 2 ? "double" : cx.return_fp == 3 ? "long double"
+                                : !returns_value ? "void" : is_32bit_arch ? "int32_t" : "int64_t";
+        const std::string conv = (g_arm || g_arm32 || g_riscv || (is_cpp && !callee_cleanup)) ? " "
                                : callee_cleanup ? " __stdcall "
+                               : g_x86_32 ? ((!this_class.empty() || (entry_live & (1u << kRcx))) ? " __thiscall " : " __cdecl ")
                                : options.windows_abi ? " __fastcall " : " ";
         out << return_type << conv << display_name << "(";
     }
@@ -4462,11 +5271,15 @@ DecompileResult decompile_function(const BinaryImage& image, const std::string& 
         std::string type;
         if (is_cs) {
             type = !fp_type.empty() ? Printer::cs_map_type(fp_type)
-                 : sz == cx.param_size.end() || sz->second == 8 ? "long"
+                 : sz == cx.param_size.end() ? (is_32bit_arch ? "int" : "long")
+                 : sz->second == 8 ? "long"
                  : sz->second == 4 ? "int"
                  : sz->second == 2 ? "ushort" : "byte";
         } else {
-            const char* c_type = sz == cx.param_size.end() || sz->second == 8 ? "int64_t" : sz->second == 4 ? "int32_t" : sz->second == 2 ? "uint16_t" : "uint8_t";
+            const char* c_type = sz == cx.param_size.end() ? (is_32bit_arch ? "int32_t" : "int64_t")
+                               : sz->second == 8 ? "int64_t"
+                               : sz->second == 4 ? "int32_t"
+                               : sz->second == 2 ? "uint16_t" : "uint8_t";
             type = fp_type.empty() ? std::string(c_type) : fp_type;
         }
         out << (wrote_param ? ", " : "") << type << " a" << i;
@@ -4483,7 +5296,10 @@ DecompileResult decompile_function(const BinaryImage& image, const std::string& 
     result.returns_value = returns_value;
     result.return_fp = cx.return_fp;
     result.convention = g_arm ? "AAPCS64"
+                       : g_arm32 ? "AAPCS"
+                       : g_riscv ? (g_riscv_64 ? "RV64" : "RV32")
                        : callee_cleanup ? "__stdcall"
+                       : g_x86_32 ? ((!this_class.empty() || (entry_live & (1u << kRcx))) ? "__thiscall" : "__cdecl")
                        : options.windows_abi ? "__fastcall"
                        : "System V";
     result.ok = true;
@@ -4493,13 +5309,15 @@ DecompileResult decompile_function(const BinaryImage& image, const std::string& 
 DecompileResult decompile_function_at(const AnalysisDatabase& database, std::uint64_t address, bool address_comments,
                                       const std::function<std::string(std::uint64_t)>& user_names,
                                       const std::set<std::uint64_t>* noreturn_functions,
-                                      DecompileLanguage language) {
+                                      DecompileLanguage language,
+                                      bool emit_microcode) {
     const auto function = database.function_at(address);
     DecompileResult result;
     if (!function) { result.error = "No function contains this address."; return result; }
     const BinaryImage& image = database.image();
     DecompilerOptions options;
     options.language = language;
+    options.emit_microcode = emit_microcode;
     options.windows_abi = image.format == BinaryFormat::PE;
     if (noreturn_functions) options.is_noreturn = [noreturn_functions](std::uint64_t a) { return noreturn_functions->count(a) != 0; };
     options.address_comments = address_comments;
@@ -4593,4 +5411,4 @@ DecompileResult decompile_function_at(const AnalysisDatabase& database, std::uin
     return decompile_function(image, function_name, function->get().start, function->get().instructions, options);
 }
 
-} // namespace gandon
+} // namespace caliper

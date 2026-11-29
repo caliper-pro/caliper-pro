@@ -1,4 +1,4 @@
-#include "gandon/il_emulator.hpp"
+#include "caliper/il_emulator.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,7 +8,7 @@
 #include <limits>
 #include <utility>
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 std::uint64_t width_mask(std::uint8_t size_bytes) {
@@ -461,4 +461,4 @@ IlEmulationResult LowLevelIlEmulator::run(std::size_t statement_limit) {
     return {IlEmulationStop::InstructionLimit, executed, statement_index_, return_value_, {}};
 }
 
-} // namespace gandon
+} // namespace caliper

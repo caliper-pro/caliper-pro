@@ -1,15 +1,15 @@
-#include "gandon/core.hpp"
+#include "caliper/core.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <iomanip>
 #include <sstream>
 
-#if defined(GANDON_HAS_CAPSTONE)
+#if defined(CALIPER_HAS_CAPSTONE)
 #include <capstone/capstone.h>
 #endif
 
-namespace gandon {
+namespace caliper {
 
 namespace {
 std::string hex_bytes(const std::uint8_t* data, std::size_t size) {
@@ -19,7 +19,7 @@ std::string hex_bytes(const std::uint8_t* data, std::size_t size) {
     return out.str();
 }
 
-#if defined(GANDON_HAS_CAPSTONE)
+#if defined(CALIPER_HAS_CAPSTONE)
 class X86CapstoneHandles {
 public:
     ~X86CapstoneHandles() {
@@ -70,6 +70,57 @@ csh arm64_capstone_handle() {
     static thread_local Arm64CapstoneHandle handle;
     return handle.get();
 }
+
+class Arm32CapstoneHandle {
+public:
+    ~Arm32CapstoneHandle() { if (handle_) cs_close(&handle_); }
+    csh get() {
+        if (!attempted_) {
+            attempted_ = true;
+            if (cs_open(CS_ARCH_ARM, CS_MODE_ARM, &handle_) == CS_ERR_OK)
+                cs_option(handle_, CS_OPT_DETAIL, CS_OPT_OFF);
+        }
+        return handle_;
+    }
+private:
+    csh handle_{};
+    bool attempted_{false};
+};
+
+csh arm32_capstone_handle() {
+    static thread_local Arm32CapstoneHandle handle;
+    return handle.get();
+}
+
+class RiscvCapstoneHandles {
+public:
+    ~RiscvCapstoneHandles() {
+        if (handle32_) cs_close(&handle32_);
+        if (handle64_) cs_close(&handle64_);
+    }
+    csh get(bool is_64_bit) {
+        auto& handle = is_64_bit ? handle64_ : handle32_;
+        auto& attempted = is_64_bit ? attempted64_ : attempted32_;
+        if (!attempted) {
+            attempted = true;
+            const cs_mode mode = static_cast<cs_mode>(
+                (is_64_bit ? CS_MODE_RISCV64 : CS_MODE_RISCV32) | CS_MODE_RISCVC);
+            if (cs_open(CS_ARCH_RISCV, mode, &handle) == CS_ERR_OK)
+                cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF);
+        }
+        return handle;
+    }
+private:
+    csh handle32_{};
+    csh handle64_{};
+    bool attempted32_{false};
+    bool attempted64_{false};
+};
+
+csh riscv_capstone_handle(bool is_64_bit) {
+    static thread_local RiscvCapstoneHandles handles;
+    return handles.get(is_64_bit);
+}
 #endif
 }
 
@@ -77,24 +128,32 @@ std::vector<Instruction> decode_instructions(const BinaryImage& image, std::uint
                                              std::size_t max_instructions) {
     std::vector<Instruction> result;
     const bool arm64 = image.architecture == MachineArchitecture::ARM64;
+    const bool arm32 = image.architecture == MachineArchitecture::ARM;
+    const bool riscv = image.architecture == MachineArchitecture::RISCV;
     if (image.architecture != MachineArchitecture::Unknown) {
-        if ((!arm64 && image.architecture != MachineArchitecture::X86 && image.architecture != MachineArchitecture::X64) ||
-            (image.architecture == MachineArchitecture::X86 && image.is_64_bit) ||
+        if ((!arm64 && !arm32 && !riscv && image.architecture != MachineArchitecture::X86 && image.architecture != MachineArchitecture::X64) ||
+            ((image.architecture == MachineArchitecture::X86 || arm32) && image.is_64_bit) ||
             ((image.architecture == MachineArchitecture::X64 || arm64) && !image.is_64_bit))
             return result;
     }
     if (address < image.image_base) return result;
-    if (arm64 && address % 4 != 0) return result;
+    if ((arm64 || arm32) && address % 4 != 0) return result;
+    if (riscv && address % 2 != 0) return result;
     const auto rva = address - image.image_base;
     const auto offset = image.rva_to_file_offset(rva);
     if (!offset) return result;
     const auto available = image.bytes.size() - *offset;
 
-#if defined(GANDON_HAS_CAPSTONE)
-    const auto handle = arm64 ? arm64_capstone_handle() : x86_capstone_handle(image.is_64_bit);
+#if defined(CALIPER_HAS_CAPSTONE)
+    csh handle = 0;
+    if (arm64) handle = arm64_capstone_handle();
+    else if (arm32) handle = arm32_capstone_handle();
+    else if (riscv) handle = riscv_capstone_handle(image.is_64_bit); else handle = x86_capstone_handle(image.is_64_bit);
     if (!handle) return result;
     cs_insn* instructions = nullptr;
-    const auto decode_size = arm64 ? available & ~std::size_t{3} : available;
+    const auto decode_size = (arm64 || arm32) ? available & ~std::size_t{3}
+                           : riscv ? available & ~std::size_t{1}
+                           : available;
     const auto count = cs_disasm(handle, image.bytes.data() + *offset, decode_size,
                                  address, max_instructions, &instructions);
     for (std::size_t i = 0; i < count; ++i) {
@@ -259,7 +318,7 @@ std::vector<Instruction> decode_x64(const BinaryImage& image, std::uint64_t addr
 std::optional<Instruction> decode_x86_instruction(const std::uint8_t* bytes, std::size_t size,
                                                    std::uint64_t address, bool is_64_bit) {
     if (!bytes || !size) return std::nullopt;
-#if defined(GANDON_HAS_CAPSTONE)
+#if defined(CALIPER_HAS_CAPSTONE)
     const auto handle = x86_capstone_handle(is_64_bit);
     if (!handle) return std::nullopt;
     cs_insn* decoded = nullptr;
@@ -291,7 +350,7 @@ std::optional<Instruction> decode_x86_instruction(const std::uint8_t* bytes, std
 std::optional<Instruction> decode_arm64_instruction(const std::uint8_t* bytes, std::size_t size,
                                                      std::uint64_t address) {
     if (!bytes || size < 4 || address % 4 != 0) return std::nullopt;
-#if defined(GANDON_HAS_CAPSTONE)
+#if defined(CALIPER_HAS_CAPSTONE)
     const auto handle = arm64_capstone_handle();
     if (!handle) return std::nullopt;
     cs_insn* decoded = nullptr;
@@ -357,4 +416,4 @@ std::optional<Instruction> decode_arm64_instruction(const std::uint8_t* bytes, s
 #endif
 }
 
-} // namespace gandon
+} // namespace caliper

@@ -141,11 +141,11 @@ class PluginWindow(QMainWindow):
     def __init__(self, module_name, plugin_path):
         super().__init__()
         self.plugin_menus = {}
-        self.settings = QSettings("Gandon-PRO", "NativePluginHost")
+        self.settings = QSettings("Caliper-Pro", "NativePluginHost")
         self.scylla_ini = self.settings.value("scyllahide/cfg", "", str)
         self.scylla_injector = self.settings.value("scyllahide/injector", "", str)
         self.scylla_hook = self.settings.value("scyllahide/hook", "", str)
-        self.setWindowTitle(f"Gandon-PRO Python Plugin — {os.path.basename(plugin_path)}")
+        self.setWindowTitle(f"Caliper-Pro Python Plugin — {os.path.basename(plugin_path)}")
         self.resize(760, 460)
         self.status_bar = QStatusBar(self)
         self.setStatusBar(self.status_bar)
@@ -199,7 +199,7 @@ class PluginWindow(QMainWindow):
 
 
 def load_plugin(path):
-    name = f"gandon_native_plugin_{abs(hash(os.path.abspath(path)))}"
+    name = f"caliper_native_plugin_{abs(hash(os.path.abspath(path)))}"
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
         raise RuntimeError("Could not create a Python plugin loader")

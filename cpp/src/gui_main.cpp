@@ -1,21 +1,25 @@
-#include "gandon/core.hpp"
-#include "gandon/decompiler.hpp"
-#include "gandon/emulator.hpp"
-#include "gandon/ida_views.hpp"
-#include "gandon/auto_analysis.hpp"
-#include "gandon/il_emulator.hpp"
-#include "gandon/plugin_host.hpp"
-#include "gandon/pe_dump.hpp"
-#include "gandon/vm_analysis.hpp"
-#include "gandon/dotnet.hpp"
-#include "gandon/rtti.hpp"
-#include "gandon/driver.hpp"
-#include "gandon/live_process.hpp"
-#include "gandon/driver_setup.hpp"
-#include "gandon/mcp_server.hpp"
-#include "gandon/pdb_loader.hpp"
+#include "caliper/core.hpp"
+#include "caliper/decompiler.hpp"
+#include "caliper/emulator.hpp"
+#include "caliper/ida_views.hpp"
+#include "caliper/list_search.hpp"
+#include "caliper/string_navigation.hpp"
+#include "caliper/auto_analysis.hpp"
+#include "caliper/il_emulator.hpp"
+#include "caliper/plugin_host.hpp"
+#include "caliper/pe_dump.hpp"
+#include "caliper/vm_analysis.hpp"
+#include "caliper/dotnet.hpp"
+#include "caliper/rtti.hpp"
+#include "caliper/driver.hpp"
+#include "caliper/live_process.hpp"
+#include "caliper/driver_setup.hpp"
+#include "caliper/mcp_server.hpp"
+#include "caliper/pdb_loader.hpp"
 
 #include <windows.h>
+#include <shellapi.h>
+#include <ole2.h>
 #include <tlhelp32.h>
 #include <algorithm>
 #include <dbghelp.h>
@@ -24,9 +28,9 @@
 #include <commdlg.h>
 #include <commctrl.h>
 #include <windowsx.h>
-#include "gandon/types.hpp"
-#include "gandon/binary_diff.hpp"
-#include "gandon/stack_frame.hpp"
+#include "caliper/types.hpp"
+#include "caliper/binary_diff.hpp"
+#include "caliper/stack_frame.hpp"
 #include <richedit.h>
 #include <memory>
 #include <sstream>
@@ -68,7 +72,7 @@ constexpr int ID_SAVE_DB = 1301, ID_LOAD_DB = 1302, ID_APPLY_PATCHES = 1303, ID_
 constexpr int ID_RENAME_LABEL = 1310, ID_ADD_COMMENT = 1311, ID_NOP_BLOCK = 1312, ID_EDIT_INSTRUCTION = 1313, ID_UNDO_PATCH = 1314, ID_REDO_PATCH = 1315, ID_ASSIGN_TYPE = 1316;
 constexpr int ID_DECOMPILE = 1320, ID_SIGMAKER = 1321, ID_SEARCH_SIGNATURE = 1322, ID_CALL_GRAPH = 1323, ID_MEMORY_VIEW = 1324, ID_WATCH_LOCALS = 1325, ID_CALL_STACK = 1326, ID_COMPARE = 1327, ID_PY_CONSOLE = 1328, ID_SEARCH = 1329;
 constexpr int ID_JUMP_BACK = 1330, ID_TOGGLE_BOOKMARK = 1331, ID_NEXT_BOOKMARK = 1332, ID_EXPORT_JSON = 1333, ID_EXPORT_BREAKPOINTS = 1334, ID_EXPORT_DEBUG_LOG = 1335, ID_JUMP_ADDR = 1336, ID_JUMP_FORWARD = 1359;
-constexpr int ID_LIST_XREFS = 1434, ID_XREFS_FROM = 1435, ID_SEARCH_PROCESS_MEMORY = 1337, ID_FIND_FUNCTION = 1338, ID_HIDE_FUNCTION = 1339;
+constexpr int ID_LIST_XREFS = 1434, ID_XREFS_FROM = 1435, ID_SEARCH_NEXT = 1436, ID_SEARCH_PROCESS_MEMORY = 1337, ID_FIND_FUNCTION = 1338, ID_HIDE_FUNCTION = 1339;
 constexpr int ID_RUN = 1340, ID_STEP_INTO = 1341, ID_STEP_OVER = 1342, ID_TOGGLE_BP = 1343, ID_COND_BP = 1344, ID_CONFIG_BP = 1345, ID_BP_MANAGER = 1346, ID_HW_BP = 1347, ID_DELETE_BP = 1348, ID_STOP = 1349;
 constexpr int ID_ANTI_DEBUG = 1350;
 constexpr int ID_POINTER_SCAN = 1427, ID_POINTER_RESCAN = 1428, ID_STRUCT_DUMP = 1429;
@@ -81,6 +85,7 @@ constexpr int ID_PAUSE = 1358;
 constexpr int ID_VIEW_GRAPH = 1360, ID_VIEW_LISTING = 1361, ID_VIEW_PSEUDO = 1362, ID_VIEW_DEBUGGER = 1363, ID_VIEW_HEX = 1364, ID_VIEW_TYPES = 1365, ID_VIEW_IMPORTS = 1366, ID_VIEW_EXPORTS = 1367, ID_VIEW_STRINGS = 1368, ID_VIEW_RESOURCES = 1369, ID_VIEW_SYMBOLS = 1370, ID_VIEW_MEMORY = 1371, ID_VIEW_PROBLEMS = 1372, ID_GRAPH_COLLAPSE = 1373, ID_GRAPH_EXPAND_ALL = 1374, ID_ABOUT = 1380;
 constexpr int ID_TOGGLE_GRAPH_LIST = 1436, ID_FIT_GRAPH = 1437, ID_TOGGLE_MINIMAP = 1375;
 constexpr int ID_SWITCH_PSEUDO_DISASM = 1438, ID_BOOKMARKS_POPUP = 1439, ID_JUMP_SEGMENT = 1440, ID_SEARCH_BYTES = 1441;
+constexpr int ID_OPT_SHOW_STARTUP = 1442, ID_QUICK_START = 1443;
 constexpr int ID_FOLLOW_CURSOR_ENTER = 1442;
 constexpr int ID_MCP_TOGGLE = 1480, ID_MCP_CONFIG = 1481, ID_MCP_COPY_URL = 1482, ID_MCP_COPY_CONFIG = 1483, ID_MCP_STATUS = 1484;
 constexpr int ID_LOAD_PDB = 1485, ID_PATCH_MANAGER = 1486, ID_DBG_ATTACH = 1487, ID_DBG_DETACH = 1488;
@@ -173,13 +178,13 @@ inline COLORREF themed_color(COLORREF c) {
 HINSTANCE g_instance{};
 HICON g_small_icon{};
 HWND g_main_window{}, g_tree{}, g_tabs{}, g_editor{}, g_status{}, g_minimap{};
-HWND g_view{}, g_navband{}, g_output{}, g_toolbar{};
+HWND g_view{}, g_navband{}, g_output{}, g_toolbar{}, g_strings_view{}, g_strings_filter{};
 HBRUSH g_background{}, g_panel{};
 HFONT g_ui_font{}, g_code_font{};
 bool g_code_font_owned = false;
 struct GraphBlock {
     std::uint64_t start{};
-    std::vector<const gandon::Instruction*> instructions;
+    std::vector<const caliper::Instruction*> instructions;
     int x{}, y{}, width{520}, height{100};
     bool is_group{};                // folded user-defined group of several blocks
     std::size_t group_members{};    // how many original blocks it stands for
@@ -201,7 +206,7 @@ std::vector<GraphEdge> g_graph_edges;
 std::set<std::uint64_t> g_collapsed_blocks;   // graph nodes drawn as a one-line header
 std::vector<std::vector<std::uint64_t>> g_graph_groups;  // each: member block-starts folded into one node
 std::set<std::uint64_t> g_graph_selection;    // block-starts tagged for the next "Group" (session-only)
-std::vector<gandon::Instruction> g_graph_fallback_instructions;
+std::vector<caliper::Instruction> g_graph_fallback_instructions;
 std::unordered_map<std::uint64_t, std::pair<int, int>> g_graph_positions;
 std::set<std::uint64_t> g_string_addresses;
 std::unordered_map<HTREEITEM, std::pair<std::size_t, std::size_t>> g_lazy_function_ranges;
@@ -215,14 +220,14 @@ bool g_minimap_dragging = false;
 POINT g_graph_pan_origin{};
 int g_graph_pan_start_x = 0;
 int g_graph_pan_start_y = 0;
-std::unique_ptr<gandon::AnalysisDatabase> g_database;
-std::unique_ptr<gandon::Emulator> g_emulator;
-std::optional<gandon::LowLevelIlProgram> g_llil_program;
-std::unique_ptr<gandon::LowLevelIlEmulator> g_llil_emulator;
+std::unique_ptr<caliper::AnalysisDatabase> g_database;
+std::unique_ptr<caliper::Emulator> g_emulator;
+std::optional<caliper::LowLevelIlProgram> g_llil_program;
+std::unique_ptr<caliper::LowLevelIlEmulator> g_llil_emulator;
 std::wstring g_llil_status;
 std::wstring g_llil_memory_status;
 std::wstring g_listing, g_pseudocode, g_xrefs, g_memory_map;
-gandon::DecompileLanguage g_decompile_lang = gandon::DecompileLanguage::Cpp;
+caliper::DecompileLanguage g_decompile_lang = caliper::DecompileLanguage::Cpp;
 std::vector<std::uint8_t> g_memory_snapshot;
 std::uint64_t g_memory_snapshot_address = 0;
 std::uint64_t g_current_address = 0;
@@ -235,13 +240,13 @@ std::vector<char> g_timeline, g_timeline_redo;
 std::unordered_map<std::uint64_t, std::wstring> g_custom_labels, g_custom_comments;
 std::unordered_map<std::uint64_t, std::wstring> g_custom_types;
 // Local type library: built-in Windows declarations + the user's own source, and the places they are applied.
-gandon::TypeLibrary g_types(8);
+caliper::TypeLibrary g_types(8);
 std::string g_type_source, g_type_error;
 std::map<std::uint64_t, std::string> g_struct_ops, g_enum_ops, g_prototypes;
 unsigned g_types_version = 1;
 void reload_type_library(bool is_64_bit) {
-    g_types = gandon::TypeLibrary(is_64_bit ? 8 : 4);
-    std::string ignored; g_types.parse(gandon::default_type_declarations(), ignored);
+    g_types = caliper::TypeLibrary(is_64_bit ? 8 : 4);
+    std::string ignored; g_types.parse(caliper::default_type_declarations(), ignored);
     g_type_error.clear(); g_types.parse(g_type_source, g_type_error);
     ++g_types_version;
 }
@@ -309,7 +314,7 @@ std::wstring low_level_il_text();
 void clear_llil_state();
 struct NativePluginAction { int menu_id{}; void (*callback)(void*){}; void* callback_user_data{}; };
 struct PythonPluginAction { int menu_id{}; std::filesystem::path script; std::string action; };
-std::unique_ptr<gandon::PluginHost> g_native_plugin_host;
+std::unique_ptr<caliper::PluginHost> g_native_plugin_host;
 HMENU g_plugins_menu{};
 std::vector<NativePluginAction> g_native_plugin_actions;
 std::vector<PythonPluginAction> g_python_plugin_actions;
@@ -318,8 +323,8 @@ void load_native_plugins(HWND window);
 bool invoke_native_plugin_action(HWND window, int menu_id);
 bool invoke_python_plugin_action(HWND window, int menu_id);
 void colorize_editor(int tab);
-gandon::IdaViews& ida_views(const gandon::AnalysisDatabase& db);
-void gui_auto_analysis(gandon::AnalysisDatabase& db);
+caliper::IdaViews& ida_views(const caliper::AnalysisDatabase& db);
+void gui_auto_analysis(caliper::AnalysisDatabase& db);
 void output_log(const std::wstring& line);
 std::set<std::uint64_t> g_noreturn;
 std::wstring g_auto_analysis_summary;
@@ -336,8 +341,8 @@ int g_drag_target = -1;
 POINT g_drag_start{};
 bool g_tab_dragging = false;
 std::atomic_bool g_ui_shutting_down{false};
-gandon::McpServer g_mcp_server;
-gandon::McpServerConfig g_mcp_config;
+caliper::McpServer g_mcp_server;
+caliper::McpServerConfig g_mcp_config;
 
 bool is_tab_closable(int index) {
     return index >= 0 && static_cast<std::size_t>(index) < g_open_tabs.size() &&
@@ -352,6 +357,16 @@ void close_tab(HWND window, int index);
 void rebuild_tab_strip();
 void set_editor_text();
 void select_view(HWND window, int tab);
+HWND create_strings_view(HWND parent);
+void refresh_strings_view(bool rescan = false);
+void search_next(HWND window);
+void record_recent_file(const std::filesystem::path& path);
+bool startup_dialogs_enabled();
+void set_startup_dialogs_enabled(bool enabled);
+void show_about_dialog(HWND owner);
+int run_quick_start_modal(HWND owner, HWND menu_owner, std::wstring& out_file);
+void run_quick_start(HWND owner);
+void restore_code_after_strings();
 void show_xrefs_popup(HWND window, bool prefer_from = false);
 void show_bookmarks_popup(HWND window);
 void show_segments_popup(HWND window);
@@ -363,7 +378,7 @@ void mcp_configure_dialog(HWND window);
 void mcp_copy_url(HWND window);
 void mcp_copy_client_config(HWND window);
 void mcp_show_status(HWND window);
-namespace dock { void toggle(const std::wstring& id); bool is_visible(const std::wstring& id); }
+namespace dock { void toggle(const std::wstring& id); bool is_visible(const std::wstring& id); void sync_overview_visibility(); }
 bool load_pdb_symbols_ui(HWND window, const std::filesystem::path& explicit_pdb = {}, bool silent = false, std::size_t* out_count = nullptr, std::string* out_error = nullptr);
 void show_patch_manager(HWND window);
 void hex_patch_at_cursor(HWND window);
@@ -386,7 +401,7 @@ HWND funcwin_create(HWND parent);
 HWND diffwin_create(HWND parent);
 void diff_with_binary(HWND window);
 bool run_function_diff(const std::filesystem::path& other_path, std::string& error);
-namespace diffdata { gandon::FunctionDiffResult result; std::wstring other_name; }
+namespace diffdata { caliper::FunctionDiffResult result; std::wstring other_name; }
 HWND pyconsole_create(HWND parent);
 HWND typewin_create(HWND parent);
 void apply_struct_offset(HWND window);
@@ -399,12 +414,12 @@ void update_graph_scrollbars(HWND graph);
 void fill_tree();
 std::pair<int, int> graph_content_size();
 void invalidate_minimap();
-std::vector<ImportRecord> enumerate_imports(const gandon::BinaryImage& image);
+std::vector<ImportRecord> enumerate_imports(const caliper::BinaryImage& image);
 std::wstring import_key(const std::wstring& dll, const std::wstring& name);
 std::optional<ImportRecord> import_for_iat(std::uint64_t iat_va);
 void install_requested_import_disables(HANDLE process, std::uint64_t module_base);
 void restore_import_disables(HANDLE process);
-std::wstring listing_text_at(const gandon::AnalysisDatabase& db, std::uint64_t address);
+std::wstring listing_text_at(const caliper::AnalysisDatabase& db, std::uint64_t address);
 std::optional<std::uint64_t> editor_line_address(HWND editor);
 void sync_current_address_from_editor();
 void navigate_to_address(HWND window, std::uint64_t address, int tab = 1);
@@ -415,15 +430,15 @@ std::string utf8_from_wide(const std::wstring& value);
 struct LiveTaskResult {
     bool scan{};
     DWORD pid{};
-    gandon::PointerScanResult pointers;
-    gandon::StructureSnapshot structure;
+    caliper::PointerScanResult pointers;
+    caliper::StructureSnapshot structure;
     std::string report;
 };
 std::thread g_live_worker;
 std::atomic_bool g_live_cancel{false};
 bool g_live_busy = false, g_live_kernel = false;
-gandon::PointerScanResult g_live_last_scan;
-gandon::StructureSnapshot g_live_last_structure;
+caliper::PointerScanResult g_live_last_scan;
+caliper::StructureSnapshot g_live_last_structure;
 DWORD g_live_last_pid{};
 std::string g_live_last_report;
 
@@ -438,12 +453,12 @@ std::optional<std::uint64_t> live_number(HWND owner, const wchar_t* title, const
         return number;
     } catch (...) { MessageBoxW(owner, L"Invalid value or range. Use decimal or 0x-prefixed hexadecimal.", title, MB_ICONWARNING); return {}; }
 }
-std::unique_ptr<gandon::LiveMemoryReader> live_reader(HWND window, DWORD& pid) {
+std::unique_ptr<caliper::LiveMemoryReader> live_reader(HWND window, DWORD& pid) {
     auto value = live_number(window, L"Live Process", L"Process ID (PID):", std::to_wstring(g_debug_pid.load() ? g_debug_pid.load() : g_live_last_pid), UINT32_MAX);
     if (!value || !*value) return {};
     pid = static_cast<DWORD>(*value);
     std::string error;
-    auto reader = gandon::open_live_process(pid, g_live_kernel, error);
+    auto reader = caliper::open_live_process(pid, g_live_kernel, error);
     if (!reader) MessageBoxW(window, wide(error).c_str(), L"Live Process", MB_ICONWARNING);
     return reader;
 }
@@ -470,7 +485,7 @@ void live_pointer_scan(HWND window, bool rescan) {
     initial << L"0x" << std::hex << (rescan ? g_live_last_scan.chains.front().target : g_debug_pause_address.load());
     auto target = live_number(window, L"Pointer Scan", L"Target runtime address (not a file VA):", initial.str(), reader->pointer_size() == 4 ? UINT32_MAX : UINT64_MAX);
     if (!target || !*target) return;
-    gandon::PointerScanOptions options;
+    caliper::PointerScanOptions options;
     if (!rescan) {
         auto depth = live_number(window, L"Pointer Scan", L"Maximum pointer depth (1..10):", L"3", 10);
         if (!depth || !*depth) return; options.depth = static_cast<unsigned>(*depth);
@@ -481,7 +496,7 @@ void live_pointer_scan(HWND window, bool rescan) {
         if (*roots == L"all") options.module_roots_only = false;
         else if (*roots != L"module") { SetWindowTextW(g_status, L"Root filter must be module or all."); return; }
     }
-    auto shared = std::shared_ptr<gandon::LiveMemoryReader>(std::move(reader));
+    auto shared = std::shared_ptr<caliper::LiveMemoryReader>(std::move(reader));
     auto previous = g_live_last_scan.chains;
     begin_live_job(window, [shared, pid, target = *target, options, rescan, previous = std::move(previous)] {
         LiveTaskResult result; result.scan = true; result.pid = pid;
@@ -495,10 +510,10 @@ void live_pointer_scan(HWND window, bool rescan) {
                     chain.root = found->base + chain.module_offset;
                 }
                 ++result.pointers.visited_states;
-                if (gandon::resolve_pointer_chain(*shared, chain) == target) { chain.target = target; result.pointers.chains.push_back(std::move(chain)); }
+                if (caliper::resolve_pointer_chain(*shared, chain) == target) { chain.target = target; result.pointers.chains.push_back(std::move(chain)); }
             }
-        } else result.pointers = gandon::scan_pointers(*shared, target, options, [] { return g_live_cancel.load(); });
-        result.report = "PID " + std::to_string(pid) + (rescan ? " re-scan\n" : "\n") + gandon::format_pointer_scan(result.pointers);
+        } else result.pointers = caliper::scan_pointers(*shared, target, options, [] { return g_live_cancel.load(); });
+        result.report = "PID " + std::to_string(pid) + (rescan ? " re-scan\n" : "\n") + caliper::format_pointer_scan(result.pointers);
         return result;
     });
 }
@@ -514,14 +529,14 @@ void live_structure_dump(HWND window) {
         auto count = live_number(window, L"Structure Dump", L"Byte count (1..1048576):", L"256", 1048576);
         if (!count || !*count) return; size = static_cast<std::size_t>(*count);
     }
-    gandon::TypeLibrary types(static_cast<int>(reader->pointer_size())); std::string error;
-    if (!types.parse(gandon::default_type_declarations(), error) || !types.parse(g_type_source, error)) {
+    caliper::TypeLibrary types(static_cast<int>(reader->pointer_size())); std::string error;
+    if (!types.parse(caliper::default_type_declarations(), error) || !types.parse(g_type_source, error)) {
         MessageBoxW(window, wide(error).c_str(), L"Local Types", MB_ICONWARNING); return;
     }
-    auto shared = std::shared_ptr<gandon::LiveMemoryReader>(std::move(reader));
+    auto shared = std::shared_ptr<caliper::LiveMemoryReader>(std::move(reader));
     begin_live_job(window, [shared, pid, address = *address, type_name = utf8_from_wide(*type), size, types = std::move(types)] {
         LiveTaskResult result; result.pid = pid;
-        result.structure = gandon::dump_live_structure(*shared, types, type_name, address, size);
+        result.structure = caliper::dump_live_structure(*shared, types, type_name, address, size);
         result.report = "PID " + std::to_string(pid) + "\n" + (result.structure.error.empty() ? result.structure.report : result.structure.error);
         return result;
     });
@@ -548,20 +563,20 @@ void export_live_result(HWND window) {
 }
 
 std::optional<std::uint64_t> resolve_jump_target(std::wstring text);
-std::wstring pseudocode_text_at(const gandon::AnalysisDatabase& db, std::uint64_t address);
-std::wstring hex_text(const gandon::BinaryImage& image, std::uint64_t address);
-std::wstring strings_text(const gandon::BinaryImage& image);
-std::wstring imports_text(const gandon::BinaryImage& image);
-std::wstring exports_text(const gandon::BinaryImage& image);
-std::wstring resources_text(const gandon::BinaryImage& image);
-std::wstring memory_map_text(const gandon::AnalysisDatabase& db);
+std::wstring pseudocode_text_at(const caliper::AnalysisDatabase& db, std::uint64_t address);
+std::wstring hex_text(const caliper::BinaryImage& image, std::uint64_t address);
+std::wstring strings_text(const caliper::BinaryImage& image);
+std::wstring imports_text(const caliper::BinaryImage& image);
+std::wstring exports_text(const caliper::BinaryImage& image);
+std::wstring resources_text(const caliper::BinaryImage& image);
+std::wstring memory_map_text(const caliper::AnalysisDatabase& db);
 void refresh_views(HWND window);
 void refresh_after_patch(HWND window);
 bool write_database_file(const std::filesystem::path& file, std::string& error);
 bool load_database_core(HWND window, const std::filesystem::path& file_name, bool allow_legacy_json, std::string& error);
 
 std::filesystem::path debug_pid_file() {
-    return std::filesystem::temp_directory_path() / L"gandon-pro-debug.pid";
+    return std::filesystem::temp_directory_path() / L"caliper-pro-debug.pid";
 }
 
 void write_debug_pid_file(DWORD pid) {
@@ -574,7 +589,7 @@ void remove_debug_pid_file() {
     std::filesystem::remove(debug_pid_file(), ignored);
 }
 
-std::wstring graph_bytes(const gandon::Instruction& instruction) {
+std::wstring graph_bytes(const caliper::Instruction& instruction) {
     std::wostringstream text;
     const auto count = (std::min<std::size_t>)(instruction.size, 7);
     for (std::size_t index = 0; index < count; ++index) {
@@ -692,7 +707,7 @@ std::optional<std::wstring> prompt_text(HWND owner, const wchar_t* title, const 
 
 struct DecompileDialogContext {
     std::wstring header_text;
-    gandon::DecompileLanguage lang{gandon::DecompileLanguage::Cpp};
+    caliper::DecompileLanguage lang{caliper::DecompileLanguage::Cpp};
 };
 
 INT_PTR CALLBACK decompile_dialog_proc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -709,8 +724,8 @@ INT_PTR CALLBACK decompile_dialog_proc(HWND dialog, UINT message, WPARAM wparam,
         SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Decompile to C"));
         SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Decompile to C++"));
         SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Decompile to C#"));
-        const int initial_sel = context->lang == gandon::DecompileLanguage::C ? 0
-                              : context->lang == gandon::DecompileLanguage::CSharp ? 2 : 1;
+        const int initial_sel = context->lang == caliper::DecompileLanguage::C ? 0
+                              : context->lang == caliper::DecompileLanguage::CSharp ? 2 : 1;
         SendMessageW(list, LB_SETCURSEL, initial_sel, 0);
         SendMessageW(dialog, DM_SETDEFID, IDOK, 0);
         RECT own{}, box{};
@@ -783,9 +798,9 @@ INT_PTR CALLBACK decompile_dialog_proc(HWND dialog, UINT message, WPARAM wparam,
         }
         if (LOWORD(wparam) == IDOK) {
             const LRESULT sel = SendDlgItemMessageW(dialog, 101, LB_GETCURSEL, 0, 0);
-            context->lang = sel == 0 ? gandon::DecompileLanguage::C
-                          : sel == 2 ? gandon::DecompileLanguage::CSharp
-                          : gandon::DecompileLanguage::Cpp;
+            context->lang = sel == 0 ? caliper::DecompileLanguage::C
+                          : sel == 2 ? caliper::DecompileLanguage::CSharp
+                          : caliper::DecompileLanguage::Cpp;
             EndDialog(dialog, IDOK);
             return TRUE;
         }
@@ -798,7 +813,7 @@ INT_PTR CALLBACK decompile_dialog_proc(HWND dialog, UINT message, WPARAM wparam,
     return FALSE;
 }
 
-std::optional<gandon::DecompileLanguage> prompt_decompile_language(HWND owner, gandon::DecompileLanguage current, std::uint64_t address) {
+std::optional<caliper::DecompileLanguage> prompt_decompile_language(HWND owner, caliper::DecompileLanguage current, std::uint64_t address) {
     std::vector<BYTE> data(sizeof(DLGTEMPLATE), 0);
     {
         DLGTEMPLATE header{};
@@ -973,7 +988,7 @@ std::string utf8(const std::wstring& value) {
 
 std::vector<std::uint8_t> assemble_with_keystone(const std::wstring& assembly, std::uint64_t address, bool is64, std::string& error) {
     const auto directory = std::filesystem::temp_directory_path();
-    const auto stem = std::string("gandon_keystone_") + std::to_string(GetCurrentProcessId());
+    const auto stem = std::string("caliper_keystone_") + std::to_string(GetCurrentProcessId());
     const auto script = directory / (stem + ".py"); const auto source = directory / (stem + ".asm");
     { std::ofstream output(source, std::ios::binary | std::ios::trunc); const auto text = utf8(assembly); output.write(text.data(), static_cast<std::streamsize>(text.size())); }
     const char* script_text =
@@ -1010,7 +1025,7 @@ void load_python_plugin(HWND window) {
     if (!GetOpenFileNameW(&dialog)) return;
 
     const auto script_path = std::filesystem::path(file_name);
-    const auto command = "set PYTHONUTF8=1&& set PYTHONIOENCODING=utf-8&& " + python_interpreter_command() + " \"" + script_path.string() + "\" --gandon-load 2>&1";
+    const auto command = "set PYTHONUTF8=1&& set PYTHONIOENCODING=utf-8&& " + python_interpreter_command() + " \"" + script_path.string() + "\" --caliper-load 2>&1";
     FILE* pipe = _popen(command.c_str(), "r");
     if (!pipe) {
         MessageBoxW(window, L"Не удалось запустить Python-плагин.", L"Plugins", MB_ICONERROR);
@@ -1061,7 +1076,7 @@ bool invoke_python_plugin_action(HWND window, int menu_id) {
     std::string binary;
     if (g_database) binary = g_database->image().path.string();
     std::ostringstream address; address << "0x" << std::hex << std::uppercase << g_current_address;
-    const auto command = "set PYTHONUTF8=1&& set PYTHONIOENCODING=utf-8&& " + python_interpreter_command() + " \"" + found->script.string() + "\" --gandon-action \"" + found->action + "\" --binary \"" + binary + "\" --address " + address.str() + " 2>&1";
+    const auto command = "set PYTHONUTF8=1&& set PYTHONIOENCODING=utf-8&& " + python_interpreter_command() + " \"" + found->script.string() + "\" --caliper-action \"" + found->action + "\" --binary \"" + binary + "\" --address " + address.str() + " 2>&1";
     FILE* pipe = _popen(command.c_str(), "r");
     if (!pipe) { SetWindowTextW(g_status, L"Could not start Python plugin action."); return true; }
     char buffer[512]{}; std::string output;
@@ -1102,7 +1117,7 @@ void open_python_plugins_folder() {
 void rebuild_graph_model() {
     g_graph_blocks.clear();
     g_graph_edges.clear();
-    std::vector<gandon::Instruction>().swap(g_graph_fallback_instructions);
+    std::vector<caliper::Instruction>().swap(g_graph_fallback_instructions);
     if (!g_database) return;
     const auto function = g_database->function_at(g_current_address);
     const auto start = function ? function->get().start : g_database->image().entry_point;
@@ -1136,10 +1151,10 @@ void rebuild_graph_model() {
     const auto inside_function = [&](std::uint64_t address) {
         return address >= start && address < function_end && g_database->image().va_to_file_offset(address).has_value();
     };
-    const std::vector<gandon::Instruction>* instructions = nullptr;
+    const std::vector<caliper::Instruction>* instructions = nullptr;
     if (function && !function->get().instructions.empty()) instructions = &function->get().instructions;
     else {
-        g_graph_fallback_instructions = gandon::decode_x64(g_database->image(), start, 2048);
+        g_graph_fallback_instructions = caliper::decode_x64(g_database->image(), start, 2048);
         instructions = &g_graph_fallback_instructions;
     }
     const auto is_terminator = [](const std::string& mnemonic) {
@@ -1428,7 +1443,7 @@ struct NavSection { std::uint64_t begin{}, size{}; std::size_t first_bucket{}, b
 constexpr std::size_t kNavBuckets = 4096;
 std::vector<std::uint8_t> g_nav_kind;   // 0 unexplored, 1 function, 2 data, 3 string, 4 import, 5 bss
 std::vector<NavSection> g_nav_sections;
-const gandon::AnalysisDatabase* g_nav_owner = nullptr;
+const caliper::AnalysisDatabase* g_nav_owner = nullptr;
 std::size_t g_nav_signature = 0;
 
 void rebuild_nav_band() {
@@ -2521,7 +2536,7 @@ std::uint64_t native_plugin_function_count(void*) {
     return g_database ? static_cast<std::uint64_t>(g_database->functions().size()) : 0;
 }
 
-int native_plugin_function_at(void*, std::uint64_t index, GandonFunctionView* output) {
+int native_plugin_function_at(void*, std::uint64_t index, CaliperFunctionView* output) {
     if (!g_database || !output || index >= g_database->functions().size()) return 0;
     const auto& function = g_database->functions()[static_cast<std::size_t>(index)];
     thread_local std::string name;
@@ -2535,7 +2550,7 @@ std::uint64_t native_plugin_xref_count(void*) {
     return g_database ? static_cast<std::uint64_t>(g_database->xrefs().size()) : 0;
 }
 
-int native_plugin_xref_at(void*, std::uint64_t index, GandonXrefView* output) {
+int native_plugin_xref_at(void*, std::uint64_t index, CaliperXrefView* output) {
     if (!g_database || !output || index >= g_database->xrefs().size()) return 0;
     const auto& xref = g_database->xrefs()[static_cast<std::size_t>(index)];
     output->from = xref.from;
@@ -2551,7 +2566,7 @@ std::uint64_t native_plugin_function_instruction_count(void*, std::uint64_t func
 
 int native_plugin_function_instruction_at(void*, std::uint64_t function_index,
                                           std::uint64_t instruction_index,
-                                          GandonInstructionView* output) {
+                                          CaliperInstructionView* output) {
     if (!g_database || !output || function_index >= g_database->functions().size()) return 0;
     const auto& instructions = g_database->functions()[static_cast<std::size_t>(function_index)].instructions;
     if (instruction_index >= instructions.size()) return 0;
@@ -2655,8 +2670,8 @@ const char* native_plugin_info_json(void*) {
         std::ostringstream out;
         out << "{\"path\":\"";
         for (const auto ch : image.path.generic_string()) { if (ch == '"' || ch == '\'') out << '\''; out << ch; }
-        out << "\",\"format\":\"" << (image.format == gandon::BinaryFormat::PE ? "PE" : image.format == gandon::BinaryFormat::ELF ? "ELF" : "unknown")
-            << "\",\"architecture\":\"" << (image.architecture == gandon::MachineArchitecture::X64 ? "x64" : image.architecture == gandon::MachineArchitecture::X86 ? "x86" : image.architecture == gandon::MachineArchitecture::ARM64 ? "arm64" : "unknown")
+        out << "\",\"format\":\"" << (image.format == caliper::BinaryFormat::PE ? "PE" : image.format == caliper::BinaryFormat::ELF ? "ELF" : "unknown")
+            << "\",\"architecture\":\"" << (image.architecture == caliper::MachineArchitecture::X64 ? "x64" : image.architecture == caliper::MachineArchitecture::X86 ? "x86" : image.architecture == caliper::MachineArchitecture::ARM64 ? "arm64" : "unknown")
             << "\",\"is_64_bit\":" << (image.is_64_bit ? "true" : "false")
             << ",\"image_base\":\"0x" << std::hex << image.image_base << "\",\"entry_point\":\"0x" << image.entry_point << std::dec
             << "\",\"size\":" << image.bytes.size() << ",\"function_count\":" << g_database->functions().size()
@@ -2692,7 +2707,7 @@ const char* native_plugin_decompile_at(void*, uint64_t address, int address_comm
     run_on_ui_thread([&] {
         buffer.clear();
         if (!g_database || !address) return;
-        const auto result = gandon::decompile_function_at(*g_database, address, address_comments != 0, [](std::uint64_t a) -> std::string {
+        const auto result = caliper::decompile_function_at(*g_database, address, address_comments != 0, [](std::uint64_t a) -> std::string {
             const auto label = g_custom_labels.find(a);
             return label == g_custom_labels.end() ? std::string{} : utf8_from_wide(label->second);
         }, &g_noreturn, g_decompile_lang);
@@ -2899,22 +2914,22 @@ const char* native_plugin_last_database_error(void*) {
 }
 
 void load_native_plugins(HWND window) {
-    if (!g_native_plugin_host) g_native_plugin_host = std::make_unique<gandon::PluginHost>();
+    if (!g_native_plugin_host) g_native_plugin_host = std::make_unique<caliper::PluginHost>();
     g_native_plugin_host->unload_all();
     for (const auto& action : g_native_plugin_actions) DeleteMenu(g_plugins_menu, action.menu_id, MF_BYCOMMAND);
     g_native_plugin_actions.clear();
     wchar_t module_path[MAX_PATH]{};
     GetModuleFileNameW(nullptr, module_path, MAX_PATH);
     const auto directory = std::filesystem::path(module_path).parent_path();
-    // `static`: a loaded DLL keeps the `const GandonPluginHost*` it was handed
-    // in GandonPluginInit and may dereference it for as long as it stays
+    // `static`: a loaded DLL keeps the `const CaliperPluginHost*` it was handed
+    // in CaliperPluginInit and may dereference it for as long as it stays
     // loaded (an MCP-server plugin reads it from a background thread for the
     // whole session). A function-local non-static struct here was destroyed
     // the moment load_native_plugins() returned, leaving every plugin with a
     // dangling host pointer after that.
-    static GandonPluginHost api{};
-    api = GandonPluginHost{};
-    api.api_version = GANDON_PLUGIN_API_VERSION;
+    static CaliperPluginHost api{};
+    api = CaliperPluginHost{};
+    api.api_version = CALIPER_PLUGIN_API_VERSION;
     api.user_data = window;
     api.log = native_plugin_log;
     api.status = native_plugin_status;
@@ -3012,7 +3027,7 @@ void copy_text_to_clipboard(HWND owner, const std::wstring& text) {
     CloseClipboard();
 }
 
-gandon::McpHostCallbacks mcp_build_callbacks() {
+caliper::McpHostCallbacks mcp_build_callbacks() {
     auto esc_json = [](const std::string& s) {
         std::string out;
         out.reserve(s.size() + 8);
@@ -3030,7 +3045,7 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
         }
         return out;
     };
-    gandon::McpHostCallbacks cb;
+    caliper::McpHostCallbacks cb;
     cb.log = [](const std::string& msg) {
         post_on_ui_thread([m = wide(msg)] { output_log(m); });
     };
@@ -3052,8 +3067,8 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
             const auto& image = g_database->image();
             std::ostringstream out;
             out << "{\"path\":\"" << esc_json(image.path.generic_string())
-                << "\",\"format\":\"" << (image.format == gandon::BinaryFormat::PE ? "PE" : image.format == gandon::BinaryFormat::ELF ? "ELF" : "unknown")
-                << "\",\"architecture\":\"" << (image.architecture == gandon::MachineArchitecture::X64 ? "x64" : image.architecture == gandon::MachineArchitecture::X86 ? "x86" : image.architecture == gandon::MachineArchitecture::ARM64 ? "arm64" : "unknown")
+                << "\",\"format\":\"" << (image.format == caliper::BinaryFormat::PE ? "PE" : image.format == caliper::BinaryFormat::ELF ? "ELF" : "unknown")
+                << "\",\"architecture\":\"" << (image.architecture == caliper::MachineArchitecture::X64 ? "x64" : image.architecture == caliper::MachineArchitecture::X86 ? "x86" : image.architecture == caliper::MachineArchitecture::ARM64 ? "arm64" : "unknown")
                 << "\",\"is_64_bit\":" << (image.is_64_bit ? "true" : "false")
                 << ",\"image_base\":\"0x" << std::hex << image.image_base
                 << "\",\"entry_point\":\"0x" << image.entry_point << std::dec
@@ -3071,8 +3086,8 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
         });
         return res;
     };
-    cb.list_functions = []() -> std::vector<gandon::McpFunctionInfo> {
-        std::vector<gandon::McpFunctionInfo> out;
+    cb.list_functions = []() -> std::vector<caliper::McpFunctionInfo> {
+        std::vector<caliper::McpFunctionInfo> out;
         run_on_ui_thread([&] {
             if (!g_database) return;
             out.reserve(g_database->functions().size());
@@ -3083,8 +3098,8 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
         });
         return out;
     };
-    cb.disasm_at = [](std::uint64_t address, std::size_t count) -> std::vector<gandon::McpInstructionInfo> {
-        std::vector<gandon::McpInstructionInfo> out;
+    cb.disasm_at = [](std::uint64_t address, std::size_t count) -> std::vector<caliper::McpInstructionInfo> {
+        std::vector<caliper::McpInstructionInfo> out;
         run_on_ui_thread([&] {
             if (!g_database || !address) return;
             if (const auto fn = g_database->function_at(address)) {
@@ -3095,7 +3110,7 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
                 }
             }
             if (out.empty()) {
-                const auto decoded = gandon::decode_x64(g_database->image(), address, count);
+                const auto decoded = caliper::decode_x64(g_database->image(), address, count);
                 for (const auto& insn : decoded) {
                     out.push_back({insn.address, insn.size, insn.mnemonic, insn.operands});
                     if (out.size() >= count) break;
@@ -3111,12 +3126,12 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
         });
         return res;
     };
-    cb.decompile_at = [](std::uint64_t address, bool address_comments) -> gandon::McpDecompileResult {
-        gandon::McpDecompileResult res;
+    cb.decompile_at = [](std::uint64_t address, bool address_comments) -> caliper::McpDecompileResult {
+        caliper::McpDecompileResult res;
         run_on_ui_thread([&] {
             if (!g_database || !address) return;
             res.has_binary = true;
-            const auto d = gandon::decompile_function_at(*g_database, address, address_comments, [](std::uint64_t a) -> std::string {
+            const auto d = caliper::decompile_function_at(*g_database, address, address_comments, [](std::uint64_t a) -> std::string {
                 const auto it = g_custom_labels.find(a);
                 return it == g_custom_labels.end() ? std::string{} : utf8_from_wide(it->second);
             }, &g_noreturn, g_decompile_lang);
@@ -3125,16 +3140,16 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
         });
         return res;
     };
-    cb.decompile_at_lang = [](std::uint64_t address, bool address_comments, const std::string& language) -> gandon::McpDecompileResult {
-        gandon::McpDecompileResult res;
+    cb.decompile_at_lang = [](std::uint64_t address, bool address_comments, const std::string& language) -> caliper::McpDecompileResult {
+        caliper::McpDecompileResult res;
         run_on_ui_thread([&] {
             if (!g_database || !address) return;
             res.has_binary = true;
-            gandon::DecompileLanguage lang = g_decompile_lang;
-            if (language == "c" || language == "C") lang = gandon::DecompileLanguage::C;
-            else if (language == "cpp" || language == "c++" || language == "C++") lang = gandon::DecompileLanguage::Cpp;
-            else if (language == "cs" || language == "csharp" || language == "c#" || language == "C#") lang = gandon::DecompileLanguage::CSharp;
-            const auto d = gandon::decompile_function_at(*g_database, address, address_comments, [](std::uint64_t a) -> std::string {
+            caliper::DecompileLanguage lang = g_decompile_lang;
+            if (language == "c" || language == "C") lang = caliper::DecompileLanguage::C;
+            else if (language == "cpp" || language == "c++" || language == "C++") lang = caliper::DecompileLanguage::Cpp;
+            else if (language == "cs" || language == "csharp" || language == "c#" || language == "C#") lang = caliper::DecompileLanguage::CSharp;
+            const auto d = caliper::decompile_function_at(*g_database, address, address_comments, [](std::uint64_t a) -> std::string {
                 const auto it = g_custom_labels.find(a);
                 return it == g_custom_labels.end() ? std::string{} : utf8_from_wide(it->second);
             }, &g_noreturn, lang);
@@ -3143,8 +3158,8 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
         });
         return res;
     };
-    cb.xrefs_at = [](std::uint64_t address, const std::string& direction) -> std::vector<gandon::McpXrefInfo> {
-        std::vector<gandon::McpXrefInfo> out;
+    cb.xrefs_at = [](std::uint64_t address, const std::string& direction) -> std::vector<caliper::McpXrefInfo> {
+        std::vector<caliper::McpXrefInfo> out;
         run_on_ui_thread([&] {
             if (!g_database || !address) return;
             const auto& views = ida_views(*g_database);
@@ -3318,8 +3333,8 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
         bool ok = false;
         run_on_ui_thread([&] {
             const bool is64 = !g_database || g_database->image().is_64_bit;
-            gandon::TypeLibrary probe(is64 ? 8 : 4);
-            std::string ignored; probe.parse(gandon::default_type_declarations(), ignored);
+            caliper::TypeLibrary probe(is64 ? 8 : 4);
+            std::string ignored; probe.parse(caliper::default_type_declarations(), ignored);
             probe.parse(g_type_source, ignored);
             std::string perr;
             if (!probe.parse(c_source, perr)) { err = perr.empty() ? "type parse error" : perr; return; }
@@ -3336,7 +3351,7 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
         bool ok = false;
         run_on_ui_thread([&] {
             if (!g_database || !address) { err = "no binary open"; return; }
-            const auto parsed = gandon::parse_prototype(proto_text);
+            const auto parsed = caliper::parse_prototype(proto_text);
             if (!parsed) { err = "invalid C prototype syntax"; return; }
             std::uint64_t target = address;
             if (const auto fn = g_database->function_at(address)) target = fn->get().start;
@@ -3423,27 +3438,27 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
         std::optional<std::string> res;
         run_on_ui_thread([&] {
             if (!g_database) return;
-            if (!g_emulator || !g_emulator->ready()) g_emulator = std::make_unique<gandon::Emulator>(g_database->image());
+            if (!g_emulator || !g_emulator->ready()) g_emulator = std::make_unique<caliper::Emulator>(g_database->image());
             if (!g_emulator->ready()) {
                 res = std::string("{\"ok\":false,\"error\":\"") + g_emulator->error() + "\"}";
                 return;
             }
             std::string reg_err;
             const std::uint64_t start = address ? address : (g_current_address ? g_current_address : g_database->image().entry_point);
-            if (g_database->image().architecture == gandon::MachineArchitecture::ARM64) g_emulator->set_register("pc", start, reg_err);
+            if (g_database->image().architecture == caliper::MachineArchitecture::ARM64) g_emulator->set_register("pc", start, reg_err);
             else if (g_database->image().is_64_bit) g_emulator->set_register("rip", start, reg_err);
             else g_emulator->set_register("eip", start, reg_err);
             const auto r = g_emulator->run(max_ins ? max_ins : 10000);
             const char* stop_name = "error";
             switch (r.stop) {
-                case gandon::EmulationStop::Paused: stop_name = "paused"; break;
-                case gandon::EmulationStop::Returned: stop_name = "returned"; break;
-                case gandon::EmulationStop::Exited: stop_name = "exited"; break;
-                case gandon::EmulationStop::Breakpoint: stop_name = "breakpoint"; break;
-                case gandon::EmulationStop::Watchpoint: stop_name = "watchpoint"; break;
-                case gandon::EmulationStop::InstructionLimit: stop_name = "instruction_limit"; break;
-                case gandon::EmulationStop::TimedOut: stop_name = "timed_out"; break;
-                case gandon::EmulationStop::MemoryFault: stop_name = "memory_fault"; break;
+                case caliper::EmulationStop::Paused: stop_name = "paused"; break;
+                case caliper::EmulationStop::Returned: stop_name = "returned"; break;
+                case caliper::EmulationStop::Exited: stop_name = "exited"; break;
+                case caliper::EmulationStop::Breakpoint: stop_name = "breakpoint"; break;
+                case caliper::EmulationStop::Watchpoint: stop_name = "watchpoint"; break;
+                case caliper::EmulationStop::InstructionLimit: stop_name = "instruction_limit"; break;
+                case caliper::EmulationStop::TimedOut: stop_name = "timed_out"; break;
+                case caliper::EmulationStop::MemoryFault: stop_name = "memory_fault"; break;
                 default: stop_name = "error"; break;
             }
             std::ostringstream o;
@@ -3457,7 +3472,7 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
         std::optional<std::string> res;
         run_on_ui_thread([&] {
             if (!g_emulator || !g_emulator->ready()) return;
-            const bool arm64 = g_database && g_database->image().architecture == gandon::MachineArchitecture::ARM64;
+            const bool arm64 = g_database && g_database->image().architecture == caliper::MachineArchitecture::ARM64;
             const std::vector<const char*> names = arm64
                 ? std::vector<const char*>{"pc","sp","x0","x1","x2","x3","x4","x5","x6","x7","x29","x30"}
                 : std::vector<const char*>{"rip","rax","rbx","rcx","rdx","rsi","rdi","rbp","rsp","r8","r9","r10","r11","r12","r13","r14","r15","eflags"};
@@ -3535,14 +3550,14 @@ gandon::McpHostCallbacks mcp_build_callbacks() {
 }
 
 void mcp_start_server(HWND window) {
-    g_mcp_config = gandon::McpServerConfig{};
+    g_mcp_config = caliper::McpServerConfig{};
     char env_buf[512]{};
-    if (GetEnvironmentVariableA("GANDON_MCP_HOST", env_buf, sizeof(env_buf)) > 0) g_mcp_config.host = env_buf;
-    if (GetEnvironmentVariableA("GANDON_MCP_PORT", env_buf, sizeof(env_buf)) > 0) {
+    if (GetEnvironmentVariableA("CALIPER_MCP_HOST", env_buf, sizeof(env_buf)) > 0) g_mcp_config.host = env_buf;
+    if (GetEnvironmentVariableA("CALIPER_MCP_PORT", env_buf, sizeof(env_buf)) > 0) {
         const int p = std::atoi(env_buf);
         if (p > 0 && p <= 65535) g_mcp_config.port = p;
     }
-    if (GetEnvironmentVariableA("GANDON_MCP_TOKEN", env_buf, sizeof(env_buf)) > 0) g_mcp_config.token = env_buf;
+    if (GetEnvironmentVariableA("CALIPER_MCP_TOKEN", env_buf, sizeof(env_buf)) > 0) g_mcp_config.token = env_buf;
 
     g_mcp_server.set_callbacks(mcp_build_callbacks());
     std::string error;
@@ -3609,7 +3624,7 @@ void mcp_copy_client_config(HWND window) {
     std::wostringstream out;
     out << L"{\r\n"
         << L"  \"mcpServers\": {\r\n"
-        << L"    \"gandon-pro\": {\r\n"
+        << L"    \"caliper-pro\": {\r\n"
         << L"      \"type\": \"http\",\r\n"
         << L"      \"url\": \"" << wide(g_mcp_server.endpoint_url()) << L"\"";
     if (!g_mcp_config.token.empty()) {
@@ -3636,13 +3651,13 @@ void mcp_show_status(HWND window) {
     MessageBoxW(window, msg.str().c_str(), L"Built-in MCP Server", MB_ICONINFORMATION);
 }
 
-void gui_auto_analysis(gandon::AnalysisDatabase& db) {
+void gui_auto_analysis(caliper::AnalysisDatabase& db) {
     g_noreturn.clear();
     g_auto_analysis_summary.clear();
     output_log(L"Loading: " + db.image().path.wstring());
     output_log(L"Running auto-analysis (functions, thunks, signatures, noreturn)...");
     try {
-        gandon::SignatureSet signatures;
+        caliper::SignatureSet signatures;
         wchar_t module[MAX_PATH] = {};
         GetModuleFileNameW(nullptr, module, MAX_PATH);
         const auto directory = std::filesystem::path(module).parent_path() / L"signatures";
@@ -3654,9 +3669,9 @@ void gui_auto_analysis(gandon::AnalysisDatabase& db) {
                 signatures.load_file(entry.path(), error);
             }
         }
-        gandon::AutoAnalysisOptions options;
+        caliper::AutoAnalysisOptions options;
         options.signatures = &signatures;
-        const auto report = gandon::run_auto_analysis(db, options);
+        const auto report = caliper::run_auto_analysis(db, options);
         g_noreturn = report.noreturn;
         std::wostringstream summary;
         summary << L"Auto-analysis: +" << report.functions_added << L" functions, " << report.import_thunks << L" import thunks, "
@@ -3670,9 +3685,9 @@ void gui_auto_analysis(gandon::AnalysisDatabase& db) {
 }
 
 // Cached IDA-style text renderer; rebuilt when the database or user names change.
-gandon::IdaViews& ida_views(const gandon::AnalysisDatabase& db) {
-    static std::unique_ptr<gandon::IdaViews> views;
-    static const gandon::AnalysisDatabase* owner = nullptr;
+caliper::IdaViews& ida_views(const caliper::AnalysisDatabase& db) {
+    static std::unique_ptr<caliper::IdaViews> views;
+    static const caliper::AnalysisDatabase* owner = nullptr;
     static std::size_t signature = 0;
     ensure_types(db.image().is_64_bit);
     std::size_t current = g_custom_labels.size() * 1000003u + g_custom_comments.size() + g_noreturn.size() * 7919u + db.functions().size()
@@ -3683,23 +3698,23 @@ gandon::IdaViews& ida_views(const gandon::AnalysisDatabase& db) {
     for (const auto& [address, text] : g_custom_labels) current ^= address * 31u + std::hash<std::wstring>{}(text);
     for (const auto& [address, text] : g_custom_comments) current ^= address * 17u + std::hash<std::wstring>{}(text);
     if (!views || owner != &db || signature != current) {
-        gandon::IdaViewConfig config;
+        caliper::IdaViewConfig config;
         for (const auto& [address, text] : g_custom_labels) config.user_names[address] = utf8_from_wide(text);
         for (const auto& [address, text] : g_custom_comments) config.user_comments[address] = utf8_from_wide(text);
         config.noreturn = g_noreturn;
         config.types = &g_types; config.struct_offsets = g_struct_ops; config.enum_operands = g_enum_ops; config.prototypes = g_prototypes;
-        views = std::make_unique<gandon::IdaViews>(db, std::move(config));
+        views = std::make_unique<caliper::IdaViews>(db, std::move(config));
         owner = &db;
         signature = current;
     }
     return *views;
 }
 
-std::wstring listing_text(const gandon::AnalysisDatabase& db) {
+std::wstring listing_text(const caliper::AnalysisDatabase& db) {
     return crlf_wide(ida_views(db).listing(db.image().entry_point));
 }
 
-std::wstring listing_text_at(const gandon::AnalysisDatabase& db, std::uint64_t address) {
+std::wstring listing_text_at(const caliper::AnalysisDatabase& db, std::uint64_t address) {
     return crlf_wide(ida_views(db).listing(address));
 }
 
@@ -3718,11 +3733,11 @@ std::wstring pseudocode_label(std::uint64_t address) {
     wchar_t buffer[40]{}; swprintf_s(buffer, L"loc_%llX", static_cast<unsigned long long>(address)); return buffer;
 }
 
-std::wstring pseudocode_text_at(const gandon::AnalysisDatabase& db, std::uint64_t address) {
+std::wstring pseudocode_text_at(const caliper::AnalysisDatabase& db, std::uint64_t address) {
     // Structured decompiler first; the line-by-line translator below stays as the fallback
     // for architectures / functions the structured engine cannot handle.
     if (db.function_at(address)) {
-        const auto structured = gandon::decompile_function_at(db, address, false, [](std::uint64_t a) -> std::string {
+        const auto structured = caliper::decompile_function_at(db, address, false, [](std::uint64_t a) -> std::string {
             const auto label = g_custom_labels.find(a);
             if (label == g_custom_labels.end()) return {};
             std::string narrow; for (const wchar_t c : label->second) narrow.push_back(c < 0x80 ? static_cast<char>(c) : '_');
@@ -3731,7 +3746,7 @@ std::wstring pseudocode_text_at(const gandon::AnalysisDatabase& db, std::uint64_
         if (structured.ok) {
             std::wstring text;
             text.reserve(structured.text.size() + 256);
-            text += L"// Decompiled by Gandon-PRO structured engine\r\n";
+            text += L"// Decompiled by Caliper-Pro structured engine\r\n";
             if (const auto fn = db.function_at(address)) if (const auto proto = g_prototypes.find(fn->get().start); proto != g_prototypes.end()) text += L"// prototype: " + wide(proto->second) + L"\r\n";
             if (structured.goto_count) text += L"// " + std::to_wstring(structured.goto_count) + L" unstructured jump(s) remain\r\n";
             std::string body = structured.text;
@@ -3748,7 +3763,7 @@ std::wstring pseudocode_text_at(const gandon::AnalysisDatabase& db, std::uint64_
                     line_start = line_end + 1;
                 }
                 // Type propagation: rewrite pointer parameter offsets (e.g. *(int*)(a1 + 0x10) -> a1->hp)
-                if (const auto parsed = gandon::parse_prototype(proto->second)) {
+                if (const auto parsed = caliper::parse_prototype(proto->second)) {
                     ensure_types(db.image().is_64_bit);
                     for (std::size_t pi = 0; pi < parsed->arguments.size(); ++pi) {
                         const auto& [raw_type, raw_name] = parsed->arguments[pi];
@@ -3793,15 +3808,15 @@ std::wstring pseudocode_text_at(const gandon::AnalysisDatabase& db, std::uint64_
     const auto function = db.function_at(address);
     const auto start = function ? function->get().start : address;
     const auto name = function ? wide(function->get().name) : pseudocode_label(start);
-    std::vector<gandon::Instruction> decoded_instructions;
-    const std::vector<gandon::Instruction>* instructions = nullptr;
+    std::vector<caliper::Instruction> decoded_instructions;
+    const std::vector<caliper::Instruction>* instructions = nullptr;
     if (function && !function->get().instructions.empty()) instructions = &function->get().instructions;
     else {
-        decoded_instructions = gandon::decode_x64(db.image(), start, 256);
+        decoded_instructions = caliper::decode_x64(db.image(), start, 256);
         instructions = &decoded_instructions;
     }
     std::wostringstream out;
-    out << L"// =========================================================================\r\n// Decompiled by Gandon-PRO Native Pseudocode Engine\r\n// Function Entry: 0x" << std::hex << std::uppercase << start << L" - " << name << L"\r\n// =========================================================================\r\n\r\n";
+    out << L"// =========================================================================\r\n// Decompiled by Caliper-Pro Native Pseudocode Engine\r\n// Function Entry: 0x" << std::hex << std::uppercase << start << L" - " << name << L"\r\n// =========================================================================\r\n\r\n";
     out << L"uint64_t __fastcall " << name << L"(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4)\r\n{\r\n    uint64_t result = 0;\r\n";
     if (const auto type = g_custom_types.find(address); type != g_custom_types.end())
         out << L"    // User-assigned type at 0x" << std::hex << std::uppercase << address << L": " << type->second << L"\r\n";
@@ -3904,22 +3919,22 @@ std::wstring pseudocode_text_at(const gandon::AnalysisDatabase& db, std::uint64_
     out << L"}\r\n"; return out.str();
 }
 
-std::wstring pseudocode_text(const gandon::AnalysisDatabase& db) {
+std::wstring pseudocode_text(const caliper::AnalysisDatabase& db) {
     return pseudocode_text_at(db, db.image().entry_point ? db.image().entry_point : db.functions().empty() ? 0 : db.functions().front().start);
 }
 
-std::wstring xref_text(const gandon::AnalysisDatabase& db) {
+std::wstring xref_text(const caliper::AnalysisDatabase& db) {
     return crlf_wide(ida_views(db).xrefs_overview());
 }
 
-std::wstring memory_map_text(const gandon::AnalysisDatabase& db) {
+std::wstring memory_map_text(const caliper::AnalysisDatabase& db) {
     return crlf_wide(ida_views(db).segments());
 }
 
-std::uint64_t file_offset_to_va(const gandon::BinaryImage& image, std::size_t offset);
+std::uint64_t file_offset_to_va(const caliper::BinaryImage& image, std::size_t offset);
 
-std::optional<std::pair<std::uint32_t, std::uint32_t>> pe_directory(const gandon::BinaryImage& image, std::size_t index) {
-    if (image.format != gandon::BinaryFormat::PE || image.bytes.size() < 0x40) return std::nullopt;
+std::optional<std::pair<std::uint32_t, std::uint32_t>> pe_directory(const caliper::BinaryImage& image, std::size_t index) {
+    if (image.format != caliper::BinaryFormat::PE || image.bytes.size() < 0x40) return std::nullopt;
     auto read16 = [&](std::size_t offset) -> std::uint16_t { return offset + 2 <= image.bytes.size() ? static_cast<std::uint16_t>(image.bytes[offset] | (image.bytes[offset + 1] << 8)) : 0; };
     auto read32 = [&](std::size_t offset) -> std::uint32_t { return offset + 4 <= image.bytes.size() ? static_cast<std::uint32_t>(image.bytes[offset] | (image.bytes[offset + 1] << 8) | (image.bytes[offset + 2] << 16) | (image.bytes[offset + 3] << 24)) : 0; };
     const auto pe = static_cast<std::size_t>(read32(0x3c)); if (pe > image.bytes.size() || image.bytes.size() - pe < 24) return std::nullopt;
@@ -3945,10 +3960,10 @@ std::wstring import_key(const std::wstring& dll, const std::wstring& name) {
     return key;
 }
 
-std::vector<ImportRecord> enumerate_imports(const gandon::BinaryImage& image) {
+std::vector<ImportRecord> enumerate_imports(const caliper::BinaryImage& image) {
     constexpr std::size_t max_import_records = 20000;
     std::vector<ImportRecord> result;
-    if (image.format == gandon::BinaryFormat::ELF) {
+    if (image.format == caliper::BinaryFormat::ELF) {
         result.reserve((std::min)(image.imports.size(), max_import_records));
         for (const auto& imported : image.imports) {
             if (result.size() >= max_import_records) break;
@@ -4029,32 +4044,32 @@ std::optional<ImportRecord> selected_tree_import() {
     return import_for_iat(static_cast<std::uint64_t>(value.lParam));
 }
 
-std::wstring resources_text(const gandon::BinaryImage& image) {
+std::wstring resources_text(const caliper::BinaryImage& image) {
     (void)image;
     return crlf_wide(ida_views(*g_database).resources());
 }
 
-std::wstring imports_text(const gandon::BinaryImage& image) {
+std::wstring imports_text(const caliper::BinaryImage& image) {
     (void)image;
     return crlf_wide(ida_views(*g_database).imports());
 }
 
-std::wstring exports_text(const gandon::BinaryImage& image) {
+std::wstring exports_text(const caliper::BinaryImage& image) {
     (void)image;
     return crlf_wide(ida_views(*g_database).exports());
 }
 
-std::wstring strings_text(const gandon::BinaryImage& image) {
+std::wstring strings_text(const caliper::BinaryImage& image) {
     (void)image;
     return crlf_wide(ida_views(*g_database).strings());
 }
 
-std::wstring hex_text(const gandon::BinaryImage& image, std::uint64_t address) {
+std::wstring hex_text(const caliper::BinaryImage& image, std::uint64_t address) {
     (void)image;
     return crlf_wide(ida_views(*g_database).hex_view(address));
 }
 
-std::wstring symbols_text(const gandon::AnalysisDatabase& db) {
+std::wstring symbols_text(const caliper::AnalysisDatabase& db) {
     return crlf_wide(ida_views(db).names());
 }
 
@@ -4104,11 +4119,11 @@ std::wstring debugger_text() {
     return out.str();
 }
 
-std::wstring call_graph_text(const gandon::AnalysisDatabase& db, std::uint64_t address) {
+std::wstring call_graph_text(const caliper::AnalysisDatabase& db, std::uint64_t address) {
     std::uint64_t root = address;
     if (const auto function = db.function_at(address)) root = function->get().start;
     if (!root && !db.functions().empty()) root = db.functions().front().start;
-    std::map<std::uint64_t, const gandon::Function*> by_address;
+    std::map<std::uint64_t, const caliper::Function*> by_address;
     for (const auto& function : db.functions()) by_address[function.start] = &function;
     const auto name_for = [&](std::uint64_t target) {
         if (const auto found = by_address.find(target); found != by_address.end()) return wide(found->second->name);
@@ -4140,7 +4155,7 @@ std::wstring call_graph_text(const gandon::AnalysisDatabase& db, std::uint64_t a
     return out.str();
 }
 
-std::wstring problems_text(const gandon::AnalysisDatabase& db) {
+std::wstring problems_text(const caliper::AnalysisDatabase& db) {
     std::vector<std::string> events;
     {
         std::lock_guard lock(g_debug_log_mutex);
@@ -4291,7 +4306,7 @@ void find_call_path(HWND window) {
             const auto label = g_custom_labels.find(path[index]);
             const auto& functions = g_database->functions();
             const auto function = std::lower_bound(functions.begin(), functions.end(), path[index],
-                [](const gandon::Function& item, std::uint64_t address) { return item.start < address; });
+                [](const caliper::Function& item, std::uint64_t address) { return item.start < address; });
             const auto name = label != g_custom_labels.end() ? label->second :
                 function != functions.end() ? wide(function->name) : L"function";
             result << (index ? L"  -> " : L"") << L"0x" << std::hex << std::uppercase
@@ -4443,7 +4458,7 @@ void export_analysis_json(HWND window) {
     if (!output) { MessageBoxW(window, L"Не удалось создать JSON-файл.", L"Export Analysis JSON", MB_ICONERROR); return; }
     const auto& image = g_database->image();
     output << "{\n  \"path\": \"" << json_escape(utf8(image.path.wstring())) << "\",\n"
-           << "  \"format\": \"" << (image.format == gandon::BinaryFormat::PE ? "PE" : image.format == gandon::BinaryFormat::ELF ? "ELF" : "Unknown") << "\",\n"
+           << "  \"format\": \"" << (image.format == caliper::BinaryFormat::PE ? "PE" : image.format == caliper::BinaryFormat::ELF ? "ELF" : "Unknown") << "\",\n"
            << "  \"image_base\": \"0x" << std::hex << std::uppercase << image.image_base << "\",\n"
            << "  \"entry_point\": \"0x" << image.entry_point << "\",\n  \"sections\": [\n";
     for (std::size_t index = 0; index < image.sections.size(); ++index) {
@@ -4634,8 +4649,8 @@ std::wstring low_level_il_text() {
     const auto expression_ref = [](std::uint32_t id) {
         return id == UINT32_MAX ? std::wstring(L"<none>") : L"e" + std::to_wstring(id);
     };
-    const auto operation_name = [](gandon::IlExpressionOp operation) -> const wchar_t* {
-        using Op = gandon::IlExpressionOp;
+    const auto operation_name = [](caliper::IlExpressionOp operation) -> const wchar_t* {
+        using Op = caliper::IlExpressionOp;
         switch (operation) {
         case Op::Constant: return L"CONST"; case Op::Register: return L"REG"; case Op::Load: return L"LOAD";
         case Op::Add: return L"ADD"; case Op::Subtract: return L"SUB"; case Op::Multiply: return L"MUL";
@@ -4655,19 +4670,19 @@ std::wstring low_level_il_text() {
         out << L"e" << std::dec << index << L" : u" << static_cast<unsigned>(expression.size_bytes) * 8 << L" = "
             << operation_name(expression.operation);
         switch (expression.operation) {
-        case gandon::IlExpressionOp::Constant:
+        case caliper::IlExpressionOp::Constant:
             out << L" 0x" << std::hex << std::uppercase << expression.immediate;
             break;
-        case gandon::IlExpressionOp::Register:
+        case caliper::IlExpressionOp::Register:
             out << L" " << wide(expression.register_name);
             break;
-        case gandon::IlExpressionOp::Load:
-        case gandon::IlExpressionOp::ZeroExtend:
-        case gandon::IlExpressionOp::SignExtend:
-        case gandon::IlExpressionOp::Truncate:
+        case caliper::IlExpressionOp::Load:
+        case caliper::IlExpressionOp::ZeroExtend:
+        case caliper::IlExpressionOp::SignExtend:
+        case caliper::IlExpressionOp::Truncate:
             out << L" " << expression_ref(expression.left);
             break;
-        case gandon::IlExpressionOp::Select:
+        case caliper::IlExpressionOp::Select:
             out << L" " << expression_ref(expression.left) << L", " << expression_ref(expression.right)
                 << L", " << expression_ref(expression.third);
             break;
@@ -4691,24 +4706,24 @@ std::wstring low_level_il_text() {
             out << L" [0x" << std::hex << std::uppercase << statement.source_address << L"]";
         out << L"  ";
         switch (statement.operation) {
-        case gandon::IlStatementOp::Nop: out << L"NOP"; break;
-        case gandon::IlStatementOp::SetRegister:
+        case caliper::IlStatementOp::Nop: out << L"NOP"; break;
+        case caliper::IlStatementOp::SetRegister:
             out << wide(statement.register_name) << L" = " << expression_ref(statement.value);
             break;
-        case gandon::IlStatementOp::Store:
+        case caliper::IlStatementOp::Store:
             out << L"STORE" << static_cast<unsigned>(statement.size_bytes) << L" ["
                 << expression_ref(statement.address) << L"] = " << expression_ref(statement.value);
             break;
-        case gandon::IlStatementOp::Jump:
+        case caliper::IlStatementOp::Jump:
             if (statement.value < program.expressions.size())
                 out << L"JMP s" << std::dec << program.expressions[statement.value].immediate;
             else out << L"JMP " << expression_ref(statement.value);
             break;
-        case gandon::IlStatementOp::Branch:
+        case caliper::IlStatementOp::Branch:
             out << L"IF " << expression_ref(statement.condition) << L" GOTO s" << std::dec << statement.true_target
                 << L" ELSE s" << statement.false_target;
             break;
-        case gandon::IlStatementOp::Return:
+        case caliper::IlStatementOp::Return:
             out << L"RET";
             if (statement.value != UINT32_MAX) out << L" " << expression_ref(statement.value);
             break;
@@ -4724,14 +4739,14 @@ std::wstring low_level_il_text() {
         out << L"\r\nRegisters (uninitialized inputs start at zero; RSP uses a synthetic stack; Tools -> Set LLIL Register changes them):\r\n";
         std::set<std::string> registers;
         for (const auto& expression : program.expressions)
-            if (expression.operation == gandon::IlExpressionOp::Register && !expression.register_name.empty())
+            if (expression.operation == caliper::IlExpressionOp::Register && !expression.register_name.empty())
                 registers.insert(expression.register_name);
         for (const auto& statement : program.statements) {
-            if ((statement.operation == gandon::IlStatementOp::SetRegister ||
-                 statement.operation == gandon::IlStatementOp::PopRegister) && !statement.register_name.empty())
+            if ((statement.operation == caliper::IlStatementOp::SetRegister ||
+                 statement.operation == caliper::IlStatementOp::PopRegister) && !statement.register_name.empty())
                 registers.insert(statement.register_name);
-            if (statement.operation == gandon::IlStatementOp::Push ||
-                statement.operation == gandon::IlStatementOp::PopRegister)
+            if (statement.operation == caliper::IlStatementOp::Push ||
+                statement.operation == caliper::IlStatementOp::PopRegister)
                 registers.insert("rsp");
         }
         std::string error;
@@ -4900,10 +4915,12 @@ void close_tab(HWND window, int index) {
 
 void set_editor_text() {
     if (!g_editor) return;
+    dock::sync_overview_visibility();
     const ViewKind vk = active_view_kind();
     const int tab = legacy_tab_for_kind(vk);
     const bool graph = (vk == ViewKind::ViewA && g_view_a_graph_mode);
     if (graph) {
+        if (g_strings_view) SetWindowPos(g_strings_view, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
         SetWindowPos(g_editor, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
         SetWindowPos(g_view, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         if (HWND parent = GetParent(g_view)) { RECT area{}; GetWindowRect(g_view, &area); MapWindowPoints(nullptr, parent, reinterpret_cast<POINT*>(&area), 2); RedrawWindow(parent, &area, nullptr, RDW_INVALIDATE | RDW_ERASE); }
@@ -4913,6 +4930,15 @@ void set_editor_text() {
         invalidate_minimap();
         return;
     }
+    if (vk == ViewKind::Strings && g_strings_view) {
+        SetWindowPos(g_view, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
+        SetWindowPos(g_editor, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
+        invalidate_minimap();
+        SetWindowPos(g_strings_view, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        refresh_strings_view(false);
+        return;
+    }
+    if (g_strings_view) SetWindowPos(g_strings_view, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
     SetWindowPos(g_view, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
     invalidate_minimap();
     SetWindowPos(g_editor, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
@@ -5083,7 +5109,7 @@ void refresh_views(HWND window) {
     if (g_database->xrefs_truncated()) status += L" (truncated)";
     if (!g_database->image().symbols.empty()) status += L" | ELF symbols: " + std::to_wstring(g_database->image().symbols.size());
     SendMessageW(g_status, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(status.c_str()));
-    SetWindowTextW(window, (L"Gandon-PRO - " + g_database->image().path.wstring()).c_str());
+    SetWindowTextW(window, (L"Caliper-Pro - " + g_database->image().path.wstring()).c_str());
 }
 
 void release_analysis_state_for_replacement() {
@@ -5097,7 +5123,7 @@ void release_analysis_state_for_replacement() {
     if (g_editor) SetWindowTextW(g_editor, L"");
     std::vector<GraphBlock>().swap(g_graph_blocks);
     std::vector<GraphEdge>().swap(g_graph_edges);
-    std::vector<gandon::Instruction>().swap(g_graph_fallback_instructions);
+    std::vector<caliper::Instruction>().swap(g_graph_fallback_instructions);
     std::unordered_map<std::uint64_t, std::pair<int, int>>().swap(g_graph_positions);
     std::vector<std::uint8_t>().swap(g_memory_snapshot);
     std::vector<std::vector<PatchChange>>().swap(g_patch_undo);
@@ -5151,9 +5177,9 @@ bool load_pdb_symbols_ui(HWND window, const std::filesystem::path& explicit_pdb,
         if (!GetOpenFileNameW(&dialog)) return false;
         pdb_path = file_name;
     }
-    std::vector<gandon::PdbSymbol> syms;
+    std::vector<caliper::PdbSymbol> syms;
     std::string err;
-    if (!gandon::load_pdb_symbols(g_database->image().path, g_database->image().image_base, pdb_path, syms, err)) {
+    if (!caliper::load_pdb_symbols(g_database->image().path, g_database->image().image_base, pdb_path, syms, err)) {
         if (out_error) *out_error = err;
         if (!silent) MessageBoxW(window, wide(err.empty() ? "Не удалось загрузить PDB." : err).c_str(), L"Load PDB", MB_ICONWARNING);
         return false;
@@ -5177,21 +5203,21 @@ bool load_pdb_symbols_ui(HWND window, const std::filesystem::path& explicit_pdb,
 }
 
 bool load_binary_path(HWND window, const std::filesystem::path& file_path) {
-    gandon::BinaryImage image; std::string error;
+    caliper::BinaryImage image; std::string error;
     try {
-        if (!image.load(file_path, error)) { MessageBoxW(window, wide(error).c_str(), L"Gandon-PRO", MB_ICONERROR); return false; }
+        if (!image.load(file_path, error)) { MessageBoxW(window, wide(error).c_str(), L"Caliper-Pro", MB_ICONERROR); return false; }
     } catch (const std::bad_alloc&) {
-        MessageBoxW(window, L"Недостаточно памяти для чтения файла.", L"Gandon-PRO", MB_ICONERROR);
+        MessageBoxW(window, L"Недостаточно памяти для чтения файла.", L"Caliper-Pro", MB_ICONERROR);
         return false;
     } catch (const std::exception& exception) {
-        MessageBoxW(window, wide(exception.what()).c_str(), L"Gandon-PRO", MB_ICONERROR);
+        MessageBoxW(window, wide(exception.what()).c_str(), L"Caliper-Pro", MB_ICONERROR);
         return false;
     }
 
     release_analysis_state_for_replacement();
 
     try {
-        auto database = std::make_unique<gandon::AnalysisDatabase>(std::move(image));
+        auto database = std::make_unique<caliper::AnalysisDatabase>(std::move(image));
         database->discover_basic_xrefs();
         gui_auto_analysis(*database);
         g_database = std::move(database);
@@ -5199,13 +5225,13 @@ bool load_binary_path(HWND window, const std::filesystem::path& file_path) {
         g_listing = L"Analysis stopped: not enough memory to build the analysis database.\r\n";
         SetWindowTextW(g_status, L"Analysis failed: insufficient memory.");
         select_view(window, 1);
-        MessageBoxW(window, L"Недостаточно памяти для анализа файла. Старые данные освобождены.", L"Gandon-PRO", MB_ICONERROR);
+        MessageBoxW(window, L"Недостаточно памяти для анализа файла. Старые данные освобождены.", L"Caliper-Pro", MB_ICONERROR);
         return false;
     } catch (const std::exception& exception) {
         g_listing = L"Analysis failed: " + wide(exception.what()) + L"\r\n";
         SetWindowTextW(g_status, L"Analysis failed.");
         select_view(window, 1);
-        MessageBoxW(window, wide(exception.what()).c_str(), L"Gandon-PRO", MB_ICONERROR);
+        MessageBoxW(window, wide(exception.what()).c_str(), L"Caliper-Pro", MB_ICONERROR);
         return false;
     }
 
@@ -5219,6 +5245,7 @@ bool load_binary_path(HWND window, const std::filesystem::path& file_path) {
     }
     g_session_dirty = false;
     refresh_views(window);
+    record_recent_file(file_path);
     return true;
 }
 
@@ -5336,7 +5363,7 @@ bool write_database_file(const std::filesystem::path& file, std::string& error) 
     if (!g_database) { error = "No database is loaded."; return false; }
     std::wofstream output(file, std::ios::trunc);
     if (!output) { error = "Could not create database: " + file.string(); return false; }
-    output << L"GANDON-GND-3\n" << g_database->image().path.wstring() << L"\n";
+    output << L"CALIPER-GND-3\n" << g_database->image().path.wstring() << L"\n";
     const auto tab = g_tabs ? active_legacy_tab() : g_session_tab;
     const auto address = g_current_address ? g_current_address : g_session_address;
     output << L"P|" << address << L"|" << tab << L"\n";
@@ -5389,7 +5416,7 @@ void save_database(HWND window) {
     if (!g_database) { MessageBoxW(window, L"Сначала открой бинарный файл.", L"Save Database", MB_ICONINFORMATION); return; }
     wchar_t file_name[MAX_PATH] = L"analysis.gnd";
     if (!g_session_path.empty()) wcsncpy_s(file_name, g_session_path.wstring().c_str(), _TRUNCATE);
-    OPENFILENAMEW dialog{sizeof(dialog)}; dialog.hwndOwner = window; dialog.lpstrFilter = L"Gandon database (*.gnd)\0*.gnd\0\0"; dialog.lpstrFile = file_name; dialog.nMaxFile = MAX_PATH; dialog.Flags = OFN_OVERWRITEPROMPT;
+    OPENFILENAMEW dialog{sizeof(dialog)}; dialog.hwndOwner = window; dialog.lpstrFilter = L"Caliper database (*.gnd)\0*.gnd\0\0"; dialog.lpstrFile = file_name; dialog.nMaxFile = MAX_PATH; dialog.Flags = OFN_OVERWRITEPROMPT;
     if (!GetSaveFileNameW(&dialog)) return;
     std::string error; if (!write_database_file(file_name, error)) { MessageBoxW(window, wide(error).c_str(), L"Save Database", MB_ICONERROR); return; }
     g_session_path = file_name; g_session_dirty = false; std::error_code ignored; std::filesystem::remove(g_session_path.wstring() + L".bak", ignored);
@@ -5460,7 +5487,7 @@ bool load_legacy_python_database(HWND window, const std::filesystem::path& file)
     parse_number_array("breakpoints", [&](std::uint64_t address) { g_requested_breakpoints.insert(address); });
     parse_number_array("hardware_breakpoints", [&](std::uint64_t address) { g_hardware_breakpoint_address = address; });
     parse_number_array("breakpoint_log_only", [&](std::uint64_t address) { g_breakpoint_log_only.insert(address); });
-    // Python Gandon databases store bookmarks as an object keyed by address,
+    // Python Caliper databases store bookmarks as an object keyed by address,
     // while the native format stores one record per address.
     parse_map("bookmarks", [&](std::uint64_t address, const std::string&) { g_bookmarks.insert(address); });
     parse_map("breakpoint_conditions", [&](std::uint64_t address, const std::string& condition) {
@@ -5522,11 +5549,11 @@ bool load_database_core(HWND window, const std::filesystem::path& file_name, boo
         }
     }
     std::wifstream input(file_name); std::wstring header, binary_path;
-    if (!input || !std::getline(input, header) || (header != L"GANDON-GND-1" && header != L"GANDON-GND-2" && header != L"GANDON-GND-3") || !std::getline(input, binary_path)) { error = "Invalid database file format."; return false; }
-    gandon::BinaryImage image;
+    if (!input || !std::getline(input, header) || (header != L"CALIPER-GND-1" && header != L"CALIPER-GND-2" && header != L"CALIPER-GND-3") || !std::getline(input, binary_path)) { error = "Invalid database file format."; return false; }
+    caliper::BinaryImage image;
     if (!image.load(binary_path, error)) return false;
     release_analysis_state_for_replacement();
-    g_database = std::make_unique<gandon::AnalysisDatabase>(std::move(image));
+    g_database = std::make_unique<caliper::AnalysisDatabase>(std::move(image));
     g_database->discover_basic_xrefs();
     gui_auto_analysis(*g_database);
     g_current_address = g_database->image().entry_point;
@@ -5649,7 +5676,7 @@ bool load_database_core(HWND window, const std::filesystem::path& file_name, boo
 
 void load_database(HWND window) {
     wchar_t file_name[MAX_PATH]{};
-    OPENFILENAMEW dialog{sizeof(dialog)}; dialog.hwndOwner = window; dialog.lpstrFilter = L"Gandon database (*.gnd)\0*.gnd\0\0"; dialog.lpstrFile = file_name; dialog.nMaxFile = MAX_PATH; dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+    OPENFILENAMEW dialog{sizeof(dialog)}; dialog.hwndOwner = window; dialog.lpstrFilter = L"Caliper database (*.gnd)\0*.gnd\0\0"; dialog.lpstrFile = file_name; dialog.nMaxFile = MAX_PATH; dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
     if (!GetOpenFileNameW(&dialog)) return;
     std::string error;
     if (!load_database_core(window, file_name, /*allow_legacy_json=*/true, error)) MessageBoxW(window, wide(error).c_str(), L"Load Database", MB_ICONERROR);
@@ -5657,10 +5684,10 @@ void load_database(HWND window) {
 
 std::wstring make_signature(std::uint64_t address) {
     if (!g_database) return {};
-    const auto decoded = gandon::decode_x64(g_database->image(), address, 18);
+    const auto decoded = caliper::decode_x64(g_database->image(), address, 18);
     if (decoded.empty()) return {};
     std::wostringstream result;
-    result << L"Gandon signature at 0x" << std::hex << std::uppercase << address << L"\r\n\r\n";
+    result << L"Caliper signature at 0x" << std::hex << std::uppercase << address << L"\r\n\r\n";
     for (const auto& instruction : decoded) {
         const bool call_or_jump = instruction.mnemonic == "call" || instruction.mnemonic == "jmp";
         const bool conditional_jump = !instruction.mnemonic.empty() && instruction.mnemonic[0] == 'j' && !call_or_jump;
@@ -5689,7 +5716,7 @@ bool parse_signature(const std::wstring& text, std::vector<std::optional<std::ui
     return !pattern.empty();
 }
 
-std::uint64_t file_offset_to_va(const gandon::BinaryImage& image, std::size_t offset) {
+std::uint64_t file_offset_to_va(const caliper::BinaryImage& image, std::size_t offset) {
     for (const auto& section : image.sections) {
         if (offset >= section.raw_offset && offset < static_cast<std::size_t>(section.raw_offset) + section.raw_size)
             return image.image_base + section.rva + static_cast<std::uint64_t>(offset - section.raw_offset);
@@ -5701,12 +5728,12 @@ void generate_signature(HWND window) {
     if (!g_database || !g_current_address) { MessageBoxW(window, L"Сначала выбери инструкцию или функцию.", L"SigMaker", MB_ICONINFORMATION); return; }
     const auto signature = make_signature(g_current_address);
     if (signature.empty()) { MessageBoxW(window, L"Не удалось построить сигнатуру.", L"SigMaker", MB_ICONERROR); return; }
-    MessageBoxW(window, signature.c_str(), L"Gandon Signature", MB_ICONINFORMATION);
+    MessageBoxW(window, signature.c_str(), L"Caliper Signature", MB_ICONINFORMATION);
 }
 
 void search_signature(HWND window) {
     if (!g_database) { MessageBoxW(window, L"Сначала открой бинарный файл.", L"Search Signature", MB_ICONINFORMATION); return; }
-    const auto query = prompt_text(window, L"Search Gandon Signature", L"Bytes separated by spaces; use ?? for wildcards:");
+    const auto query = prompt_text(window, L"Search Caliper Signature", L"Bytes separated by spaces; use ?? for wildcards:");
     if (!query) return;
     std::vector<std::optional<std::uint8_t>> pattern;
     if (!parse_signature(*query, pattern)) { MessageBoxW(window, L"Неверная сигнатура. Пример: 48 8B ?? ?? E8 ?? ?? ?? ??.", L"Search Signature", MB_ICONWARNING); return; }
@@ -5845,7 +5872,7 @@ void draw_export_graph(HDC dc, int width, int height) {
 
 void export_graph_png(HWND window) {
     if (!g_database) { MessageBoxW(window, L"Сначала открой бинарный файл.", L"Export Graph", MB_ICONINFORMATION); return; }
-    wchar_t file_name[MAX_PATH] = L"gandon_view_a.png";
+    wchar_t file_name[MAX_PATH] = L"caliper_view_a.png";
     OPENFILENAMEW dialog{sizeof(dialog)}; dialog.hwndOwner = window; dialog.lpstrFilter = L"PNG image (*.png)\0*.png\0"; dialog.lpstrFile = file_name; dialog.nMaxFile = MAX_PATH; dialog.Flags = OFN_OVERWRITEPROMPT;
     if (!GetSaveFileNameW(&dialog)) return;
     constexpr int width = 1280, height = 760;
@@ -6071,75 +6098,7 @@ void select_view(HWND window, int tab) {
     }
 }
 
-void search_binary(HWND window) {
-    if (!g_database) { MessageBoxW(window, L"Сначала открой бинарный файл.", L"Search", MB_ICONINFORMATION); return; }
-    const auto query = prompt_text(window, L"Search Text / Address / Regex", L"ASCII text, hex bytes, address or regex:<pattern>:");
-    if (!query || query->empty()) return;
-    const auto& text = *query;
-    const std::wstring regex_prefix = text.rfind(L"regex:", 0) == 0 ? L"regex:" : (text.rfind(L"re:", 0) == 0 ? L"re:" : L"");
-    if (!regex_prefix.empty()) {
-        std::string pattern;
-        const auto expression = text.substr(regex_prefix.size());
-        const int size = WideCharToMultiByte(CP_UTF8, 0, expression.c_str(), static_cast<int>(expression.size()), nullptr, 0, nullptr, nullptr);
-        pattern.resize(static_cast<std::size_t>(size));
-        WideCharToMultiByte(CP_UTF8, 0, expression.c_str(), static_cast<int>(expression.size()), pattern.data(), size, nullptr, nullptr);
-        try {
-            const std::regex matcher(pattern, std::regex::ECMAScript | std::regex::optimize);
-            const auto& binary = g_database->image().bytes;
-            const char* binary_begin = reinterpret_cast<const char*>(binary.data());
-            const char* binary_end = binary_begin + binary.size();
-            std::wostringstream result; std::size_t match_count = 0;
-            result << L"Regex matches for /" << expression << L"/\r\n\r\n";
-            for (std::regex_iterator<const char*> match(binary_begin, binary_end, matcher), end;
-                 match != end && match_count < 500; ++match, ++match_count) {
-                const auto offset = static_cast<std::size_t>(match->position());
-                result << L"0x" << std::hex << std::uppercase << file_offset_to_va(g_database->image(), offset)
-                       << L"  length " << std::dec << match->length() << L"\r\n";
-                if (match_count == 0) g_current_address = file_offset_to_va(g_database->image(), offset);
-            }
-            result << L"\r\nTotal shown: " << std::dec << match_count;
-            g_listing = result.str(); select_view(window, 1); return;
-        } catch (const std::regex_error& error) {
-            MessageBoxW(window, wide(std::string("Invalid regex: ") + error.what()).c_str(), L"Search Regex", MB_ICONWARNING);
-            return;
-        }
-    }
-    try {
-        if (text.rfind(L"0x", 0) == 0 || text.find_first_not_of(L"0123456789") == std::wstring::npos) {
-            const auto address = std::stoull(text, nullptr, 0);
-            g_current_address = address; g_session_dirty = true;
-            g_listing = listing_text_at(*g_database, address);
-            select_view(window, 1);
-            return;
-        }
-    } catch (...) {}
-    std::vector<std::uint8_t> pattern;
-    std::wstring token; bool hex_pattern = true;
-    for (std::size_t i = 0; i <= text.size(); ++i) {
-        const wchar_t ch = i < text.size() ? text[i] : L' ';
-        if (std::iswspace(ch)) {
-            if (!token.empty()) {
-                if (token.size() != 2 || token.find_first_not_of(L"0123456789abcdefABCDEF") != std::wstring::npos) { hex_pattern = false; break; }
-                pattern.push_back(static_cast<std::uint8_t>(std::stoul(token, nullptr, 16))); token.clear();
-            }
-        } else token.push_back(ch);
-    }
-    if (!hex_pattern || pattern.empty()) {
-        int size = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
-        std::string ascii(static_cast<std::size_t>(size), '\0'); WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), ascii.data(), size, nullptr, nullptr);
-        pattern.assign(ascii.begin(), ascii.end());
-    }
-    const auto matches = g_database->image().find_bytes(pattern);
-    std::wostringstream result; result << L"Matches: " << matches.size() << L"\r\n\r\n";
-    const auto limit = (std::min<std::size_t>)(matches.size(), 100);
-    for (std::size_t i = 0; i < limit; ++i) result << L"0x" << std::hex << matches[i] << L"\r\n";
-    g_listing = result.str();
-    if (!matches.empty()) {
-        g_current_address = matches.front();
-        g_session_dirty = true;
-    }
-    select_view(window, 1);
-}
+#include "gui_strings_search.inl"
 
 // Short printable-string preview at a virtual address, or empty when the
 // bytes there are not a clean ASCII string. Used to annotate string xrefs.
@@ -6212,7 +6171,7 @@ std::wstring disasm_line_preview(std::uint64_t va) {
             if (ins.address == va) return wide(ida_views(*g_database).format_instruction(ins));
         }
     }
-    const auto dec = gandon::decode_x64(g_database->image(), va, 1);
+    const auto dec = caliper::decode_x64(g_database->image(), va, 1);
     if (!dec.empty()) return wide(ida_views(*g_database).format_instruction(dec.front()));
     return {};
 }
@@ -7051,8 +7010,8 @@ bool raw_bytes(const std::wstring& input, std::vector<std::uint8_t>& out) {
 
 void edit_instruction(HWND window) {
     if (!g_database || !g_current_address) { MessageBoxW(window, L"Сначала выбери адрес инструкции.", L"Edit Instruction", MB_ICONINFORMATION); return; }
-    const bool arm64 = g_database->image().architecture == gandon::MachineArchitecture::ARM64;
-    const auto decoded = gandon::decode_x64(g_database->image(), g_current_address, 1);
+    const bool arm64 = g_database->image().architecture == caliper::MachineArchitecture::ARM64;
+    const auto decoded = caliper::decode_x64(g_database->image(), g_current_address, 1);
     if (decoded.empty()) { MessageBoxW(window, L"Не удалось декодировать инструкцию.", L"Edit Instruction", MB_ICONERROR); return; }
     const auto& instruction = decoded.front();
     std::wstring original = wide(instruction.mnemonic + (instruction.operands.empty() ? "" : " " + instruction.operands));
@@ -7096,9 +7055,9 @@ void edit_instruction(HWND window) {
 // engineer reaches for constantly — flip/force/kill a branch, stub a function
 // to return 0 or 1. Each goes through the normal patch_bytes + undo pipeline.
 // ---------------------------------------------------------------------------
-std::optional<gandon::Instruction> instruction_at_cursor() {
+std::optional<caliper::Instruction> instruction_at_cursor() {
     if (!g_database || !g_current_address) return std::nullopt;
-    const auto decoded = gandon::decode_x64(g_database->image(), g_current_address, 1);
+    const auto decoded = caliper::decode_x64(g_database->image(), g_current_address, 1);
     if (decoded.empty() || decoded.front().size == 0) return std::nullopt;
     return decoded.front();
 }
@@ -7125,7 +7084,7 @@ bool assemble_bytes_for_patch(std::uint64_t address, const std::string& asm_text
     out.clear();
     const std::wstring wtext = wide(asm_text);
     if (builtin_asm::raw_bytes(wtext, out)) return true;
-    const bool arm64 = g_database && g_database->image().architecture == gandon::MachineArchitecture::ARM64;
+    const bool arm64 = g_database && g_database->image().architecture == caliper::MachineArchitecture::ARM64;
     const bool is64 = !g_database || g_database->image().is_64_bit;
     const std::string normalized = builtin_asm::squeeze(wtext);
     out = arm64 ? builtin_asm::arm64(normalized, address, error) : builtin_asm::x86(normalized, address, is64, error);
@@ -7343,7 +7302,7 @@ void hex_copy_as(HWND window, int format) {
 
 // A conditional Jcc is either a 2-byte short form (0x70..0x7F) or a 6-byte near
 // form (0x0F 0x80..0x8F). Reports which, so the branch ops can rewrite it.
-bool classify_conditional_jump(const gandon::Instruction& ins, bool& is_short) {
+bool classify_conditional_jump(const caliper::Instruction& ins, bool& is_short) {
     if (ins.size == 2 && ins.bytes[0] >= 0x70 && ins.bytes[0] <= 0x7F) { is_short = true; return true; }
     if (ins.size == 6 && ins.bytes[0] == 0x0F && ins.bytes[1] >= 0x80 && ins.bytes[1] <= 0x8F) { is_short = false; return true; }
     return false;
@@ -7404,7 +7363,7 @@ void stub_return(HWND window, bool one) {
     // disassembly stays aligned instead of leaving a dangling partial instruction.
     std::size_t covered = 0; std::uint64_t a = g_current_address;
     for (int guard = 0; guard < 8 && covered < stub.size(); ++guard) {
-        const auto d = gandon::decode_x64(g_database->image(), a, 1);
+        const auto d = caliper::decode_x64(g_database->image(), a, 1);
         if (d.empty() || d.front().size == 0) break;
         covered += d.front().size; a += d.front().size;
     }
@@ -7491,7 +7450,7 @@ void jump_to_address(HWND window) {
 }
 
 // ---------------------------------------------------------------------------
-// Python console: a persistent interpreter with a small `gandon` API
+// Python console: a persistent interpreter with a small `caliper` API
 // ---------------------------------------------------------------------------
 namespace pyconsole {
 constexpr UINT WM_PY_OUTPUT = WM_APP + 41;
@@ -7721,7 +7680,7 @@ def strings(minimum=5):
     import re
     return [(m.start(), m.group().decode("ascii")) for m in re.finditer(rb"[ -~]{%d,}" % minimum, _file_data())]
 def help():
-    print("gandon console - everything the GUI does is scriptable:\n"
+    print("caliper console - everything the GUI does is scriptable:\n"
           "  navigation : here() goto(a) resolve(s) state() status() view(name)\n"
           "  analysis   : functions() function(x) xrefs_to(a) xrefs_from(a) info() auto_analysis() find_bytes(p) find_text(s)\n"
           "  views      : disasm(a,n) listing(a) decompile(a) hexview(a) imports() exports() resources() segments() gui_strings()\n"
@@ -7738,7 +7697,7 @@ def _refresh():
     m = _meta(); ns["image_base"] = m.get("image_base", 0); ns["entry"] = m.get("entry", 0); ns["path"] = m.get("path", "")
 _refresh()
 console = code.InteractiveConsole(ns)
-print("Gandon-PRO Python %s  -  type help() for the gandon API" % sys.version.split()[0])
+print("Caliper-Pro Python %s  -  type help() for the caliper API" % sys.version.split()[0])
 more = False
 while True:
     sys.stdout.write("... " if more else ">>> "); sys.stdout.flush()
@@ -7840,7 +7799,7 @@ void stop_process() {
 bool start_process() {
     stop_process();
     wchar_t temp[MAX_PATH]{}; GetTempPathW(MAX_PATH, temp);
-    directory = std::filesystem::path(temp) / (L"gandon_pyconsole_" + std::to_wstring(GetCurrentProcessId()));
+    directory = std::filesystem::path(temp) / (L"caliper_pyconsole_" + std::to_wstring(GetCurrentProcessId()));
     std::error_code ignored; std::filesystem::create_directories(directory, ignored);
     { std::ofstream driver(directory / L"driver.py", std::ios::binary | std::ios::trunc); driver << driver_source; }
     { std::ofstream commands(directory / L"cmd.txt", std::ios::trunc); }
@@ -7931,7 +7890,7 @@ std::string own(const char* text) { return text ? std::string(text) : std::strin
 std::string disassemble_text(std::uint64_t address, std::size_t count) {
     if (!g_database) return "no binary open";
     std::ostringstream out;
-    for (const auto& instruction : gandon::decode_instructions(g_database->image(), address, count)) {
+    for (const auto& instruction : caliper::decode_instructions(g_database->image(), address, count)) {
         char head[40]; snprintf(head, sizeof(head), "%016llX  ", static_cast<unsigned long long>(instruction.address));
         out << head;
         for (std::size_t i = 0; i < instruction.size && i < instruction.bytes.size(); ++i) { char b[4]; snprintf(b, sizeof(b), "%02X ", instruction.bytes[i]); out << b; }
@@ -8028,7 +7987,7 @@ std::string handle_request(const std::string& op, const std::vector<std::string>
         const auto function = g_database->function_at(parse_address(arg(0)));
         if (!function) return err("not inside a function");
         if (arg(1).empty()) g_prototypes.erase(function->get().start);
-        else { const auto proto = gandon::parse_prototype(arg(1)); if (!proto) return err("cannot parse prototype"); g_prototypes[function->get().start] = proto->text(); }
+        else { const auto proto = caliper::parse_prototype(arg(1)); if (!proto) return err("cannot parse prototype"); g_prototypes[function->get().start] = proto->text(); }
         ++g_types_version; g_session_dirty = true; refresh_views(g_main_window); return ok("");
     }
     if (op == "diff") {
@@ -8036,8 +7995,8 @@ std::string handle_request(const std::string& op, const std::vector<std::string>
         if (!run_function_diff(std::filesystem::path(wide(arg(0))), error)) return err(error);
         std::ostringstream out; out << diffdata::result.summary() << "\n";
         for (const auto& e : diffdata::result.entries) {
-            if (e.kind == gandon::FunctionDiffEntry::Kind::Identical) continue;
-            char line[320]; snprintf(line, sizeof line, "%-8s %5.1f%%  A %llx %s | B %llx %s (%s)\n", gandon::diff_kind_name(e.kind), e.similarity * 100.0,
+            if (e.kind == caliper::FunctionDiffEntry::Kind::Identical) continue;
+            char line[320]; snprintf(line, sizeof line, "%-8s %5.1f%%  A %llx %s | B %llx %s (%s)\n", caliper::diff_kind_name(e.kind), e.similarity * 100.0,
                                      static_cast<unsigned long long>(e.a_start), e.a_name.c_str(), static_cast<unsigned long long>(e.b_start), e.b_name.c_str(), e.matched_by.c_str());
             out << line;
         }
@@ -8199,9 +8158,12 @@ std::wstring title_of(const Panel& p) {
     if (p.title_from_window && p.content) { wchar_t buffer[160]{}; GetWindowTextW(p.content, buffer, 160); if (*buffer) return buffer; }
     return p.title;
 }
+bool panel_effective_visible(const Panel& p) {
+    return p.visible && (p.id != L"overview" || is_graph_view_active());
+}
 std::vector<Panel*> docked(Area area) {
     std::vector<Panel*> list;
-    for (auto& p : panels) if (p->visible && p->area == area && p->content) list.push_back(p.get());
+    for (auto& p : panels) if (panel_effective_visible(*p) && p->area == area && p->content) list.push_back(p.get());
     return list;
 }
 Panel* active(Area area) {
@@ -8214,6 +8176,21 @@ void relayout() {
     if (!host) return;
     RECT client{}; GetClientRect(host, &client);
     SendMessageW(host, WM_SIZE, SIZE_RESTORED, MAKELPARAM(client.right, client.bottom));
+}
+
+void sync_overview_visibility() {
+    if (!ready) return;
+    const bool graph_active = is_graph_view_active();
+    static bool last_graph_active = true;
+    if (graph_active == last_graph_active) return;
+    last_graph_active = graph_active;
+    Panel* p = find(L"overview");
+    if (!p || !p->visible) return;
+    if (p->area == kFloat) {
+        if (p->frame) ShowWindow(p->frame, graph_active ? SW_SHOWNOACTIVATE : SW_HIDE);
+    } else {
+        relayout();
+    }
 }
 
 // Positions the areas inside `work` and returns the rectangle left for the central views.
@@ -8243,9 +8220,14 @@ RECT layout(const RECT& work) {
         }
         for (auto& p : panels) {
             if (!p->content || p->area != a || p->area == kFloat) continue;
-            if (p.get() == current && p->visible) {
+            if (p.get() == current && panel_effective_visible(*p)) {
                 SetWindowPos(p->content, nullptr, area[a].left, area[a].top + kBarHeight, area[a].right - area[a].left, (std::max)(0L, area[a].bottom - area[a].top - kBarHeight), SWP_NOZORDER | SWP_SHOWWINDOW);
             } else ShowWindow(p->content, SW_HIDE);
+        }
+    }
+    for (auto& p : panels) {
+        if (p->id == L"overview" && p->area == kFloat && p->frame) {
+            ShowWindow(p->frame, panel_effective_visible(*p) ? SW_SHOWNOACTIVATE : SW_HIDE);
         }
     }
     return central;
@@ -8262,10 +8244,10 @@ void show_preview(const RECT& screen_rect) {
     if (!preview) {
         static bool registered = false;
         if (!registered) {
-            WNDCLASSW cls{}; cls.hInstance = g_instance; cls.lpfnWndProc = DefWindowProcW; cls.lpszClassName = L"GandonDockPreview";
+            WNDCLASSW cls{}; cls.hInstance = g_instance; cls.lpfnWndProc = DefWindowProcW; cls.lpszClassName = L"CaliperDockPreview";
             cls.hbrBackground = CreateSolidBrush(RGB(0, 122, 204)); RegisterClassW(&cls); registered = true;
         }
-        preview = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"GandonDockPreview", nullptr, WS_POPUP,
+        preview = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"CaliperDockPreview", nullptr, WS_POPUP,
                                   0, 0, 10, 10, host, nullptr, g_instance, nullptr);
         if (preview) SetLayeredWindowAttributes(preview, 0, 90, LWA_ALPHA);
     }
@@ -8327,7 +8309,7 @@ LRESULT CALLBACK frame_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
 void make_floating(Panel& p) {
     if (!p.content) return;
     if (!p.frame) {
-        p.frame = CreateWindowExW(WS_EX_TOOLWINDOW, L"GandonDockFloat", title_of(p).c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+        p.frame = CreateWindowExW(WS_EX_TOOLWINDOW, L"CaliperDockFloat", title_of(p).c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                                   p.float_rect.left, p.float_rect.top, p.float_rect.right - p.float_rect.left, p.float_rect.bottom - p.float_rect.top, host, nullptr, g_instance, nullptr);
         if (!p.frame) return;
         SetWindowLongPtrW(p.frame, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&p));
@@ -8559,12 +8541,12 @@ void init(HWND main) {
     host = main;
     if (ready) return;
     ready = true;
-    WNDCLASSW bar{}; bar.hInstance = g_instance; bar.lpfnWndProc = bar_proc; bar.lpszClassName = L"GandonDockBar"; bar.hCursor = LoadCursorW(nullptr, IDC_ARROW); bar.style = CS_DBLCLKS; RegisterClassW(&bar);
-    WNDCLASSW splitter{}; splitter.hInstance = g_instance; splitter.lpfnWndProc = splitter_proc; splitter.lpszClassName = L"GandonDockSplitter"; splitter.hCursor = LoadCursorW(nullptr, IDC_SIZEWE); RegisterClassW(&splitter);
-    WNDCLASSW frame{}; frame.hInstance = g_instance; frame.lpfnWndProc = frame_proc; frame.lpszClassName = L"GandonDockFloat"; frame.hCursor = LoadCursorW(nullptr, IDC_ARROW); frame.hbrBackground = g_panel; RegisterClassW(&frame);
+    WNDCLASSW bar{}; bar.hInstance = g_instance; bar.lpfnWndProc = bar_proc; bar.lpszClassName = L"CaliperDockBar"; bar.hCursor = LoadCursorW(nullptr, IDC_ARROW); bar.style = CS_DBLCLKS; RegisterClassW(&bar);
+    WNDCLASSW splitter{}; splitter.hInstance = g_instance; splitter.lpfnWndProc = splitter_proc; splitter.lpszClassName = L"CaliperDockSplitter"; splitter.hCursor = LoadCursorW(nullptr, IDC_SIZEWE); RegisterClassW(&splitter);
+    WNDCLASSW frame{}; frame.hInstance = g_instance; frame.lpfnWndProc = frame_proc; frame.lpszClassName = L"CaliperDockFloat"; frame.hCursor = LoadCursorW(nullptr, IDC_ARROW); frame.hbrBackground = g_panel; RegisterClassW(&frame);
     for (int a = 0; a < 3; ++a) {
-        bars[a] = CreateWindowExW(0, L"GandonDockBar", nullptr, WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0, main, nullptr, g_instance, nullptr);
-        splitters[a] = CreateWindowExW(0, L"GandonDockSplitter", nullptr, WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0, main, nullptr, g_instance, nullptr);
+        bars[a] = CreateWindowExW(0, L"CaliperDockBar", nullptr, WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0, main, nullptr, g_instance, nullptr);
+        splitters[a] = CreateWindowExW(0, L"CaliperDockSplitter", nullptr, WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0, main, nullptr, g_instance, nullptr);
         SetWindowLongPtrW(bars[a], GWLP_USERDATA, a); SetWindowLongPtrW(splitters[a], GWLP_USERDATA, a);
     }
     add(L"navigator", L"Navigator", kLeft, true);
@@ -8603,7 +8585,7 @@ void reset_defaults() {
 std::filesystem::path layout_file() {
     wchar_t base[MAX_PATH]{};
     if (!GetEnvironmentVariableW(L"APPDATA", base, MAX_PATH)) return {};
-    std::filesystem::path folder = std::filesystem::path(base) / L"Gandon-PRO";
+    std::filesystem::path folder = std::filesystem::path(base) / L"Caliper-Pro";
     std::error_code ignored; std::filesystem::create_directories(folder, ignored);
     return folder / L"layout.ini";
 }
@@ -8682,10 +8664,10 @@ HWND pyconsole_create(HWND parent) {
     using namespace pyconsole;
     static bool registered = false;
     if (!registered) {
-        WNDCLASSW console_class{}; console_class.hInstance = g_instance; console_class.lpfnWndProc = console_proc; console_class.lpszClassName = L"GandonPyConsole";
+        WNDCLASSW console_class{}; console_class.hInstance = g_instance; console_class.lpfnWndProc = console_proc; console_class.lpszClassName = L"CaliperPyConsole";
         console_class.hCursor = LoadCursorW(nullptr, IDC_ARROW); console_class.hbrBackground = g_panel; RegisterClassW(&console_class); registered = true;
     }
-    window = CreateWindowExW(0, L"GandonPyConsole", L"Python Console", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 400, 200, parent, nullptr, g_instance, nullptr);
+    window = CreateWindowExW(0, L"CaliperPyConsole", L"Python Console", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 400, 200, parent, nullptr, g_instance, nullptr);
     if (!window) return nullptr;
     if (!start_process()) append_output(L"Не удалось запустить Python (python.exe / py -3 не найден).\n");
     return window;
@@ -8735,8 +8717,8 @@ void rebuild() {
     if (g_database) {
         const auto stamp = database_stamp();
         if (stamp != frame_cache_stamp) { frame_cache.clear(); frame_cache_stamp = stamp; }
-        const bool arm64 = g_database->image().architecture == gandon::MachineArchitecture::ARM64;
-        const bool win = g_database->image().format == gandon::BinaryFormat::PE;
+        const bool arm64 = g_database->image().architecture == caliper::MachineArchitecture::ARM64;
+        const bool win = g_database->image().format == caliper::BinaryFormat::PE;
         std::unordered_map<std::uint64_t, std::size_t> incoming;
         for (const auto& xref : g_database->xrefs()) ++incoming[xref.to];
         for (const auto& function : g_database->functions()) {
@@ -8750,7 +8732,7 @@ void rebuild() {
             row.calls = function.callees.size(); row.instructions = function.instructions.size();
             auto cached = frame_cache.find(function.start);
             if (cached == frame_cache.end()) {
-                const auto frame = gandon::analyze_stack_frame(function, g_database->image().is_64_bit, arm64, win);
+                const auto frame = caliper::analyze_stack_frame(function, g_database->image().is_64_bit, arm64, win);
                 int total_args = frame.reg_args;
                 for (const auto& v : frame.vars) if (v.is_arg && !(win && !arm64 && v.offset >= 0 && v.offset < 0x20)) ++total_args;
                 cached = frame_cache.emplace(function.start, std::make_pair(frame.alloc, total_args)).first;
@@ -8912,10 +8894,10 @@ HWND funcwin_create(HWND parent) {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_LISTVIEW_CLASSES}; InitCommonControlsEx(&controls);
     static bool registered = false;
     if (!registered) {
-        WNDCLASSW cls{}; cls.hInstance = g_instance; cls.lpfnWndProc = proc; cls.lpszClassName = L"GandonFunctions";
+        WNDCLASSW cls{}; cls.hInstance = g_instance; cls.lpfnWndProc = proc; cls.lpszClassName = L"CaliperFunctions";
         cls.hCursor = LoadCursorW(nullptr, IDC_ARROW); cls.hbrBackground = g_panel; RegisterClassW(&cls); registered = true;
     }
-    window = CreateWindowExW(0, L"GandonFunctions", L"Functions", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 300, 300, parent, nullptr, g_instance, nullptr);
+    window = CreateWindowExW(0, L"CaliperFunctions", L"Functions", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 300, 300, parent, nullptr, g_instance, nullptr);
     if (window) rebuild();
     return window;
 }
@@ -8941,7 +8923,7 @@ void apply_struct_offset(HWND window) {
     if (name.empty()) { g_struct_ops.erase(g_current_address); }
     else {
         const auto resolved = g_types.resolve(name);
-        if (!resolved || (resolved->kind != gandon::TypeDef::Kind::Struct && resolved->kind != gandon::TypeDef::Kind::Union)) { MessageBoxW(window, L"Unknown struct / union. Declare it first with Shift+F1.", L"Structure Offset", MB_ICONWARNING); return; }
+        if (!resolved || (resolved->kind != caliper::TypeDef::Kind::Struct && resolved->kind != caliper::TypeDef::Kind::Union)) { MessageBoxW(window, L"Unknown struct / union. Declare it first with Shift+F1.", L"Structure Offset", MB_ICONWARNING); return; }
         g_struct_ops[g_current_address] = name;
     }
     refresh_types_views(window);
@@ -8958,7 +8940,7 @@ void apply_enum_operand(HWND window) {
     if (name.empty()) { g_enum_ops.erase(g_current_address); }
     else {
         const auto resolved = g_types.resolve(name);
-        if (!resolved || resolved->kind != gandon::TypeDef::Kind::Enum) { MessageBoxW(window, L"Unknown enum. Declare it first with Shift+F1.", L"Enum Constant", MB_ICONWARNING); return; }
+        if (!resolved || resolved->kind != caliper::TypeDef::Kind::Enum) { MessageBoxW(window, L"Unknown enum. Declare it first with Shift+F1.", L"Enum Constant", MB_ICONWARNING); return; }
         g_enum_ops[g_current_address] = name;
     }
     refresh_types_views(window);
@@ -8976,7 +8958,7 @@ void set_function_prototype(HWND window) {
     const std::string text = utf8_from_wide(*value);
     if (text.empty()) g_prototypes.erase(start);
     else {
-        const auto proto = gandon::parse_prototype(text);
+        const auto proto = caliper::parse_prototype(text);
         if (!proto) { MessageBoxW(window, L"Cannot parse the declaration. Expected: return_type [convention] name(type arg, ...)", L"Function Prototype", MB_ICONWARNING); return; }
         g_prototypes[start] = proto->text();
         if (g_custom_labels.find(start) == g_custom_labels.end() && proto->name != "func") { record_text_edit(false, start, wide(proto->name)); g_custom_labels[start] = wide(proto->name); }
@@ -9042,10 +9024,10 @@ HWND typewin_create(HWND parent) {
     using namespace typewin;
     static bool registered = false;
     if (!registered) {
-        WNDCLASSW cls{}; cls.hInstance = g_instance; cls.lpfnWndProc = proc; cls.lpszClassName = L"GandonTypesEditor";
+        WNDCLASSW cls{}; cls.hInstance = g_instance; cls.lpfnWndProc = proc; cls.lpszClassName = L"CaliperTypesEditor";
         cls.hCursor = LoadCursorW(nullptr, IDC_ARROW); cls.hbrBackground = g_panel; RegisterClassW(&cls); registered = true;
     }
-    window = CreateWindowExW(0, L"GandonTypesEditor", L"Local Types Editor", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 400, 300, parent, nullptr, g_instance, nullptr);
+    window = CreateWindowExW(0, L"CaliperTypesEditor", L"Local Types Editor", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 400, 300, parent, nullptr, g_instance, nullptr);
     return window;
 }
 
@@ -9061,7 +9043,7 @@ namespace diffwin {
 HWND window{}, list{}, filter{};
 auto& result = diffdata::result;
 auto& other_name = diffdata::other_name;
-std::vector<const gandon::FunctionDiffEntry*> shown;
+std::vector<const caliper::FunctionDiffEntry*> shown;
 int sort_column = 0; bool sort_descending = false;
 
 std::wstring hex_text(std::uint64_t value) { if (!value) return L""; wchar_t b[24]{}; swprintf_s(b, L"%llX", static_cast<unsigned long long>(value)); return b; }
@@ -9073,15 +9055,15 @@ void rebuild() {
     std::wstring needle = buffer; for (auto& ch : needle) ch = static_cast<wchar_t>(std::towlower(ch));
     for (const auto& e : result.entries) {
         if (!needle.empty()) {
-            std::wstring text = wide(std::string(gandon::diff_kind_name(e.kind)) + " " + e.a_name + " " + e.b_name + " " + e.matched_by);
+            std::wstring text = wide(std::string(caliper::diff_kind_name(e.kind)) + " " + e.a_name + " " + e.b_name + " " + e.matched_by);
             for (auto& ch : text) ch = static_cast<wchar_t>(std::towlower(ch));
             if (text.find(needle) == std::wstring::npos) continue;
         }
         shown.push_back(&e);
     }
-    const auto key = [](const gandon::FunctionDiffEntry* e, int column) -> std::wstring {
+    const auto key = [](const caliper::FunctionDiffEntry* e, int column) -> std::wstring {
         switch (column) {
-        case 0: return wide(gandon::diff_kind_name(e->kind));
+        case 0: return wide(caliper::diff_kind_name(e->kind));
         case 2: return wide(e->a_name);
         case 4: return wide(e->b_name);
         default: return L"";
@@ -9148,9 +9130,9 @@ LRESULT CALLBACK proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
                 const auto index = static_cast<std::size_t>(draw->nmcd.dwItemSpec);
                 if (index < shown.size()) {
                     switch (shown[index]->kind) {
-                    case gandon::FunctionDiffEntry::Kind::Changed: draw->clrText = THEMED_RGB(255, 190, 90); break;
-                    case gandon::FunctionDiffEntry::Kind::Added: draw->clrText = THEMED_RGB(120, 220, 130); break;
-                    case gandon::FunctionDiffEntry::Kind::Removed: draw->clrText = THEMED_RGB(240, 110, 110); break;
+                    case caliper::FunctionDiffEntry::Kind::Changed: draw->clrText = THEMED_RGB(255, 190, 90); break;
+                    case caliper::FunctionDiffEntry::Kind::Added: draw->clrText = THEMED_RGB(120, 220, 130); break;
+                    case caliper::FunctionDiffEntry::Kind::Removed: draw->clrText = THEMED_RGB(240, 110, 110); break;
                     default: draw->clrText = THEMED_RGB(140, 150, 160); break;
                     }
                 }
@@ -9164,7 +9146,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
                 const auto& e = *shown[static_cast<std::size_t>(info->item.iItem)];
                 static thread_local std::wstring text;
                 switch (info->item.iSubItem) {
-                case 0: text = wide(gandon::diff_kind_name(e.kind)); break;
+                case 0: text = wide(caliper::diff_kind_name(e.kind)); break;
                 case 1: { wchar_t b[24]{}; if (e.a_start && e.b_start) swprintf_s(b, L"%.0f%%", e.similarity * 100.0); text = b; break; }
                 case 2: text = wide(e.a_name); break;
                 case 3: text = hex_text(e.a_start); break;
@@ -9202,10 +9184,10 @@ HWND diffwin_create(HWND parent) {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_LISTVIEW_CLASSES}; InitCommonControlsEx(&controls);
     static bool registered = false;
     if (!registered) {
-        WNDCLASSW cls{}; cls.hInstance = g_instance; cls.lpfnWndProc = proc; cls.lpszClassName = L"GandonDiff";
+        WNDCLASSW cls{}; cls.hInstance = g_instance; cls.lpfnWndProc = proc; cls.lpszClassName = L"CaliperDiff";
         cls.hCursor = LoadCursorW(nullptr, IDC_ARROW); cls.hbrBackground = g_panel; RegisterClassW(&cls); registered = true;
     }
-    window = CreateWindowExW(0, L"GandonDiff", L"Diff", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 400, 200, parent, nullptr, g_instance, nullptr);
+    window = CreateWindowExW(0, L"CaliperDiff", L"Diff", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 400, 200, parent, nullptr, g_instance, nullptr);
     if (window) rebuild();
     return window;
 }
@@ -9213,12 +9195,12 @@ HWND diffwin_create(HWND parent) {
 // Loads another binary, runs the same auto-analysis as for the open one and compares the functions.
 bool run_function_diff(const std::filesystem::path& other_path, std::string& error) {
     if (!g_database) { error = "no binary is open"; return false; }
-    gandon::BinaryImage image;
+    caliper::BinaryImage image;
     if (!image.load(other_path, error)) return false;
-    gandon::AnalysisDatabase other(std::move(image));
+    caliper::AnalysisDatabase other(std::move(image));
     other.discover_basic_xrefs();
-    gandon::run_auto_analysis(other);
-    diffwin::result = gandon::diff_functions(*g_database, other);
+    caliper::run_auto_analysis(other);
+    diffwin::result = caliper::diff_functions(*g_database, other);
     diffwin::other_name = other_path.filename().wstring();
     output_log(L"Diff vs " + diffwin::other_name + L": " + wide(diffwin::result.summary()) + L"\r\n");
     dock::show(L"diff");
@@ -9261,7 +9243,7 @@ void compare_binary(HWND window) {
     }
     g_listing = report.str();
     select_view(window, 1);
-    SetWindowTextW(g_status, L"Binary comparison loaded in Gandon Text Listing.");
+    SetWindowTextW(g_status, L"Binary comparison loaded in Caliper Text Listing.");
 }
 
 bool write_runtime_byte(HANDLE process, std::uint64_t address, std::uint8_t value) {
@@ -9561,7 +9543,7 @@ bool set_thread_trap_flag(DWORD thread_id, bool enabled) {
 bool arm_step_over_breakpoint(HANDLE process, std::uint64_t runtime_address) {
     if (!g_database || !g_debug_base.load() || runtime_address < g_debug_base.load()) return false;
     const auto static_address = g_database->image().image_base + (runtime_address - g_debug_base.load());
-    const auto decoded = gandon::decode_x64(g_database->image(), static_address, 1);
+    const auto decoded = caliper::decode_x64(g_database->image(), static_address, 1);
     if (decoded.empty() || decoded.front().mnemonic != "call" || decoded.front().size == 0) return false;
     const auto next_runtime = runtime_address + decoded.front().size;
     std::lock_guard lock(g_breakpoint_mutex);
@@ -10019,10 +10001,10 @@ LRESULT CALLBACK panel_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
 HWND create_panel(HWND parent, Kind kind, const wchar_t* title, const std::vector<std::pair<const wchar_t*, int>>& cols) {
     static bool reg_cls = false;
     if (!reg_cls) {
-        WNDCLASSW wc{}; wc.hInstance = g_instance; wc.lpfnWndProc = panel_proc; wc.lpszClassName = L"GandonDbgPanel";
+        WNDCLASSW wc{}; wc.hInstance = g_instance; wc.lpfnWndProc = panel_proc; wc.lpszClassName = L"CaliperDbgPanel";
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hbrBackground = g_panel; RegisterClassW(&wc); reg_cls = true;
     }
-    HWND host_wnd = CreateWindowExW(0, L"GandonDbgPanel", title, WS_CHILD | WS_CLIPCHILDREN, 0, 0, 300, 180, parent, nullptr, g_instance, nullptr);
+    HWND host_wnd = CreateWindowExW(0, L"CaliperDbgPanel", title, WS_CHILD | WS_CLIPCHILDREN, 0, 0, 300, 180, parent, nullptr, g_instance, nullptr);
     if (!host_wnd) return nullptr;
     SetWindowLongPtrW(host_wnd, GWLP_USERDATA, static_cast<LONG_PTR>(kind));
     HWND lv = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
@@ -10240,12 +10222,12 @@ bool initialize_emulation_session(HWND window) {
     }
     const auto start = g_current_address ? g_current_address : g_database->image().entry_point;
     std::string error;
-    auto session = std::make_unique<gandon::Emulator>(g_database->image());
+    auto session = std::make_unique<caliper::Emulator>(g_database->image());
     if (!session->ready()) {
         MessageBoxW(window, wide(session->error()).c_str(), L"CPU Emulation", MB_ICONWARNING);
         return false;
     }
-    const auto pc_name = g_database->image().architecture == gandon::MachineArchitecture::ARM64
+    const auto pc_name = g_database->image().architecture == caliper::MachineArchitecture::ARM64
         ? "PC" : g_database->image().is_64_bit ? "RIP" : "EIP";
     if (!session->set_register(pc_name, start, error)) {
         MessageBoxW(window, wide(error).c_str(), L"CPU Emulation", MB_ICONERROR);
@@ -10326,12 +10308,12 @@ void dump_process_module(HWND window) {
         ReadProcessMemory(process, reinterpret_cast<LPCVOID>(base + off), mem.data() + off,
                           (std::min<std::uint32_t>)(0x1000, size_of_image - off), &n);  // tolerate unreadable pages
     }
-    auto dumped = gandon::pe_dump::build_pe_from_memory(mem);
+    auto dumped = caliper::pe_dump::build_pe_from_memory(mem);
     if (!dumped.ok) { MessageBoxW(window, wide(dumped.error).c_str(), L"Dump Module", MB_ICONERROR); return; }
     std::map<std::uint64_t, std::string> exports;
     collect_remote_exports(process, exports);
     const auto resolver = [&](std::uint64_t p) -> std::string { const auto it = exports.find(p); return it == exports.end() ? std::string() : it->second; };
-    auto rebuilt = gandon::pe_dump::rebuild_imports(dumped.bytes, base, resolver);
+    auto rebuilt = caliper::pe_dump::rebuild_imports(dumped.bytes, base, resolver);
     const std::vector<std::uint8_t>* final_bytes = &dumped.bytes;
     std::wstring status;
     if (rebuilt.ok) { final_bytes = &rebuilt.bytes; status = L"IAT rebuilt: " + std::to_wstring(rebuilt.resolved) + L" import(s) across " + std::to_wstring(rebuilt.dll_count) + L" dll(s)."; }
@@ -10350,8 +10332,8 @@ void detect_vm_here(HWND window) {
     if (!g_database || !g_current_address) { MessageBoxW(window, L"Выбери функцию.", L"Detect VM", MB_ICONINFORMATION); return; }
     const auto fn = g_database->function_at(g_current_address);
     if (!fn) { MessageBoxW(window, L"Текущий адрес вне функции.", L"Detect VM", MB_ICONINFORMATION); return; }
-    const auto vm = gandon::detect_vm_dispatch(g_database->image(), fn->get().start, fn->get().instructions);
-    const auto flat = gandon::detect_flattening(g_database->image(), fn->get().start, fn->get().instructions);
+    const auto vm = caliper::detect_vm_dispatch(g_database->image(), fn->get().start, fn->get().instructions);
+    const auto flat = caliper::detect_flattening(g_database->image(), fn->get().start, fn->get().instructions);
     std::wostringstream r;
     r << L"VM / obfuscation scan @ 0x" << std::hex << std::uppercase << fn->get().start << L"\r\n\r\n";
     r << L"control-flow: " << wide(flat.note) << L"\r\n";
@@ -10371,11 +10353,11 @@ void trace_vm_here(HWND window) {
     if (!g_database || !g_current_address) { MessageBoxW(window, L"Выбери точку входа VM.", L"Trace VM", MB_ICONINFORMATION); return; }
     const auto fn = g_database->function_at(g_current_address);
     const std::uint64_t start = fn ? fn->get().start : g_current_address;
-    const auto& insns = fn ? fn->get().instructions : std::vector<gandon::Instruction>{};
-    const auto vm = gandon::detect_vm_dispatch(g_database->image(), start, insns);
+    const auto& insns = fn ? fn->get().instructions : std::vector<caliper::Instruction>{};
+    const auto vm = caliper::detect_vm_dispatch(g_database->image(), start, insns);
     if (!vm.found) { MessageBoxW(window, L"В этой функции не найден табличный VM-диспетчер — трассировать нечего.", L"Trace VM", MB_ICONINFORMATION); return; }
     SetWindowTextW(g_status, L"Emulating VM handler trace...");
-    const auto trace = gandon::trace_vm_handlers(g_database->image(), g_current_address, vm);
+    const auto trace = caliper::trace_vm_handlers(g_database->image(), g_current_address, vm);
     std::wostringstream r;
     r << L"VM handler trace from 0x" << std::hex << std::uppercase << g_current_address << L"\r\n\r\n";
     if (!trace.ok) {
@@ -10392,7 +10374,7 @@ void trace_vm_here(HWND window) {
 
 void analyze_dotnet_here(HWND window) {
     if (!g_database) { MessageBoxW(window, L"Сначала открой бинарь.", L"Analyze .NET", MB_ICONINFORMATION); return; }
-    const auto info = gandon::parse_dotnet(g_database->image());
+    const auto info = caliper::parse_dotnet(g_database->image());
     std::wostringstream r;
     if (!info.is_dotnet) { r << L".NET: " << wide(info.error) << L"\r\n"; g_listing = r.str(); select_view(window, 1); SetWindowTextW(g_status, L"Not a .NET assembly."); return; }
     r << L".NET assembly\r\n  runtime: " << wide(info.runtime_version) << L"\r\n  entry token: 0x" << std::hex << std::uppercase << info.entry_point_token
@@ -10408,7 +10390,7 @@ void analyze_dotnet_here(HWND window) {
 
 void recover_rtti_here(HWND window) {
     if (!g_database) { MessageBoxW(window, L"Сначала открой бинарь.", L"RTTI", MB_ICONINFORMATION); return; }
-    const auto classes = gandon::recover_rtti(g_database->image());
+    const auto classes = caliper::recover_rtti(g_database->image());
     std::wostringstream r;
     r << L"MSVC RTTI / C++ classes: " << std::dec << classes.size() << L"\r\n\r\n";
     if (classes.empty()) r << L"RTTI не найдено (бинарь без RTTI, не-MSVC, или стрипнут).\r\n";
@@ -10424,7 +10406,7 @@ void recover_rtti_here(HWND window) {
 
 void analyze_driver_here(HWND window) {
     if (!g_database) { MessageBoxW(window, L"Сначала открой бинарь.", L"Driver", MB_ICONINFORMATION); return; }
-    const auto info = gandon::analyze_driver(g_database->image());
+    const auto info = caliper::analyze_driver(g_database->image());
     std::wostringstream r;
     if (!info.is_driver) { r << L"driver: " << wide(info.error) << L"\r\n"; g_listing = r.str(); select_view(window, 1); SetWindowTextW(g_status, L"Not a kernel driver."); return; }
     r << L"Kernel driver\r\n  DriverEntry: 0x" << std::hex << std::uppercase << info.driver_entry << L"\r\n\r\n  IRP dispatch routines:\r\n";
@@ -10439,17 +10421,17 @@ void devirtualize_vm_here(HWND window) {
     if (!g_database || !g_current_address) { MessageBoxW(window, L"Выбери функцию с VM.", L"Devirtualize", MB_ICONINFORMATION); return; }
     const auto fn = g_database->function_at(g_current_address);
     const std::uint64_t start = fn ? fn->get().start : g_current_address;
-    const auto& insns = fn ? fn->get().instructions : std::vector<gandon::Instruction>{};
-    const auto vm = gandon::detect_vm_dispatch(g_database->image(), start, insns);
+    const auto& insns = fn ? fn->get().instructions : std::vector<caliper::Instruction>{};
+    const auto vm = caliper::detect_vm_dispatch(g_database->image(), start, insns);
     if (!vm.found) { MessageBoxW(window, L"Табличный VM-диспетчер не найден в этой функции.", L"Devirtualize", MB_ICONINFORMATION); return; }
-    const auto classes = gandon::classify_vm_handlers(g_database->image(), vm);
+    const auto classes = caliper::classify_vm_handlers(g_database->image(), vm);
     std::wostringstream r;
     r << L"VM devirtualization (semi-automatic) @ 0x" << std::hex << std::uppercase << start << L"\r\n"
       << L"handler table 0x" << vm.table_va << L", " << std::dec << vm.handlers.size() << L" handlers\r\n\r\n";
     std::size_t shown = 0;
     for (const auto& hc : classes) {
         r << L"=== handler[" << std::dec << shown << L"] 0x" << std::hex << std::uppercase << hc.address << L"  [" << wide(hc.classification) << L"]\r\n";
-        const auto dr = gandon::decompile_function_at(*g_database, hc.address);
+        const auto dr = caliper::decompile_function_at(*g_database, hc.address);
         if (dr.ok) r << wide(dr.text) << L"\r\n";
         else r << L"    (decompile: " << wide(dr.error) << L")\r\n";
         if (++shown >= 24) { r << L"... (" << std::dec << (classes.size() - shown) << L" more handlers)\r\n"; break; }
@@ -10477,10 +10459,10 @@ void extract_strings(const std::vector<std::uint8_t>& buf, std::vector<std::wstr
 
 void emulate_decryptor(HWND window) {
     if (!g_database || !g_current_address) { MessageBoxW(window, L"Выбери функцию-декриптор.", L"Emulate Decryptor", MB_ICONINFORMATION); return; }
-    gandon::Emulator emu(g_database->image());
+    caliper::Emulator emu(g_database->image());
     if (!emu.ready()) { MessageBoxW(window, wide(emu.error()).c_str(), L"Emulate Decryptor", MB_ICONWARNING); return; }
     std::string err;
-    const char* pc = g_database->image().architecture == gandon::MachineArchitecture::ARM64 ? "PC" : g_database->image().is_64_bit ? "RIP" : "EIP";
+    const char* pc = g_database->image().architecture == caliper::MachineArchitecture::ARM64 ? "PC" : g_database->image().is_64_bit ? "RIP" : "EIP";
     emu.set_register(pc, g_current_address, err);
     const auto result = emu.run(200'000, 2'000'000);
     std::map<std::uint64_t, std::uint8_t> written;
@@ -10534,7 +10516,7 @@ void emulate_current_code(HWND window, bool single_step = false, bool step_over 
     std::string error;
     if (new_session && !initialize_emulation_session(window)) return;
 
-    gandon::EmulationResult result;
+    caliper::EmulationResult result;
     if (step_out) {
         result = g_emulator->step_out(100'000, 1'000'000);
     } else if (step_over) {
@@ -10548,15 +10530,15 @@ void emulate_current_code(HWND window, bool single_step = false, bool step_over 
            << L"0x" << std::hex << std::uppercase << (new_session ? start : result.program_counter) << L"\r\n"
            << L"Stop: ";
     switch (result.stop) {
-    case gandon::EmulationStop::Returned: report << L"RET / function returned"; break;
-    case gandon::EmulationStop::Exited: report << L"guest process exited with code " << std::dec << g_emulator->exit_code(); break;
-    case gandon::EmulationStop::Breakpoint: report << L"breakpoint hit"; break;
-    case gandon::EmulationStop::Watchpoint: report << L"watchpoint hit: " << wide(result.error); break;
-    case gandon::EmulationStop::InstructionLimit: report << L"instruction limit reached"; break;
-    case gandon::EmulationStop::TimedOut: report << L"time limit reached"; break;
-    case gandon::EmulationStop::MemoryFault: report << L"memory fault: " << wide(result.error); break;
-    case gandon::EmulationStop::Paused: report << L"paused"; break;
-    case gandon::EmulationStop::Error: report << L"emulation error: " << wide(result.error); break;
+    case caliper::EmulationStop::Returned: report << L"RET / function returned"; break;
+    case caliper::EmulationStop::Exited: report << L"guest process exited with code " << std::dec << g_emulator->exit_code(); break;
+    case caliper::EmulationStop::Breakpoint: report << L"breakpoint hit"; break;
+    case caliper::EmulationStop::Watchpoint: report << L"watchpoint hit: " << wide(result.error); break;
+    case caliper::EmulationStop::InstructionLimit: report << L"instruction limit reached"; break;
+    case caliper::EmulationStop::TimedOut: report << L"time limit reached"; break;
+    case caliper::EmulationStop::MemoryFault: report << L"memory fault: " << wide(result.error); break;
+    case caliper::EmulationStop::Paused: report << L"paused"; break;
+    case caliper::EmulationStop::Error: report << L"emulation error: " << wide(result.error); break;
     }
     const auto append_guest_output = [&](const wchar_t* label, const std::string& output) {
         if (output.empty()) return;
@@ -10580,7 +10562,7 @@ void emulate_current_code(HWND window, bool single_step = false, bool step_over 
     report << L"\r\nInstructions executed this action: " << std::dec << result.instructions_executed
            << L"\r\nTrace entries: " << g_emulator->trace().size()
            << L"\r\nPC: 0x" << std::hex << std::uppercase << result.program_counter << L"\r\n";
-    const bool arm64 = g_database->image().architecture == gandon::MachineArchitecture::ARM64;
+    const bool arm64 = g_database->image().architecture == caliper::MachineArchitecture::ARM64;
     const auto register_names = arm64
         ? std::vector<const char*>{"X0", "X1", "X2", "X3", "X4", "X5", "X6", "X7", "X8", "X9", "X10", "X11", "X12", "X13", "X14", "X15", "X16", "X17", "X18", "X19", "X20", "X21", "X22", "X23", "X24", "X25", "X26", "X27", "X28", "X29", "X30", "SP", "PC", "NZCV"}
         : (g_database->image().is_64_bit
@@ -10596,7 +10578,7 @@ void emulate_current_code(HWND window, bool single_step = false, bool step_over 
     const auto shown = g_emulator->trace().size() - trace_start;
     const auto& register_deltas = g_emulator->register_deltas();
     auto delta_cursor = static_cast<std::size_t>(std::lower_bound(register_deltas.begin(), register_deltas.end(), trace_start,
-        [](const gandon::EmulationRegisterDelta& delta, std::size_t index) { return delta.trace_index < index; }) - register_deltas.begin());
+        [](const caliper::EmulationRegisterDelta& delta, std::size_t index) { return delta.trace_index < index; }) - register_deltas.begin());
     static constexpr const wchar_t* registers64[]{L"RAX", L"RBX", L"RCX", L"RDX", L"RSI", L"RDI", L"RBP", L"RSP",
         L"R8", L"R9", L"R10", L"R11", L"R12", L"R13", L"R14", L"R15", L"EFLAGS"};
     static constexpr const wchar_t* registers32[]{L"EAX", L"EBX", L"ECX", L"EDX", L"ESI", L"EDI", L"EBP", L"ESP",
@@ -10612,8 +10594,8 @@ void emulate_current_code(HWND window, bool single_step = false, bool step_over 
                 report << std::setfill(L'0') << std::setw(2) << std::hex << static_cast<unsigned>(entry.bytes[byte]) << L" ";
             report << L"]" << std::setfill(L' ');
         }
-        const auto decoded_arm64 = arm64 ? gandon::decode_arm64_instruction(entry.bytes.data(), entry.byte_count, address) : std::optional<gandon::Instruction>{};
-        const auto decoded_x86 = arm64 ? std::optional<gandon::Instruction>{} : gandon::decode_x86_instruction(
+        const auto decoded_arm64 = arm64 ? caliper::decode_arm64_instruction(entry.bytes.data(), entry.byte_count, address) : std::optional<caliper::Instruction>{};
+        const auto decoded_x86 = arm64 ? std::optional<caliper::Instruction>{} : caliper::decode_x86_instruction(
             entry.bytes.data(), entry.byte_count, address, g_database->image().is_64_bit);
         if (decoded_arm64) report << L"  " << wide(decoded_arm64->mnemonic + (decoded_arm64->operands.empty() ? "" : " " + decoded_arm64->operands));
         else if (decoded_x86) report << L"  " << wide(decoded_x86->mnemonic + (decoded_x86->operands.empty() ? "" : " " + decoded_x86->operands));
@@ -10673,7 +10655,7 @@ void clear_llil_state() {
 
 bool initialize_llil_emulator(std::wstring& error) {
     if (!g_llil_program) { error = L"Сначала подними функцию в LLIL."; return false; }
-    auto emulator = std::make_unique<gandon::LowLevelIlEmulator>(*g_llil_program);
+    auto emulator = std::make_unique<caliper::LowLevelIlEmulator>(*g_llil_program);
     if (!emulator->ready()) { error = wide(emulator->error()); return false; }
     bool memory_truncated = false;
     std::string memory_error;
@@ -10692,14 +10674,14 @@ bool initialize_llil_emulator(std::wstring& error) {
     g_llil_memory_status = memory_status.str() + L".";
     std::set<std::string> registers;
     for (const auto& expression : g_llil_program->expressions)
-        if (expression.operation == gandon::IlExpressionOp::Register && !expression.register_name.empty())
+        if (expression.operation == caliper::IlExpressionOp::Register && !expression.register_name.empty())
             registers.insert(expression.register_name);
     for (const auto& statement : g_llil_program->statements) {
-        if ((statement.operation == gandon::IlStatementOp::SetRegister ||
-             statement.operation == gandon::IlStatementOp::PopRegister) && !statement.register_name.empty())
+        if ((statement.operation == caliper::IlStatementOp::SetRegister ||
+             statement.operation == caliper::IlStatementOp::PopRegister) && !statement.register_name.empty())
             registers.insert(statement.register_name);
-        if (statement.operation == gandon::IlStatementOp::Push ||
-            statement.operation == gandon::IlStatementOp::PopRegister)
+        if (statement.operation == caliper::IlStatementOp::Push ||
+            statement.operation == caliper::IlStatementOp::PopRegister)
             registers.insert("rsp");
     }
     std::string register_error;
@@ -10723,20 +10705,20 @@ void lift_current_function_to_llil(HWND window) {
         MessageBoxW(window, L"Сначала открой PE/ELF файл.", L"LLIL Emulator", MB_ICONINFORMATION);
         return;
     }
-    if (g_database->image().architecture != gandon::MachineArchitecture::X64) {
+    if (g_database->image().architecture != caliper::MachineArchitecture::X64) {
         MessageBoxW(window, L"Первый LLIL-лифтер пока поддерживает только x86-64.", L"LLIL Emulator", MB_ICONINFORMATION);
         return;
     }
 
     std::uint64_t start = g_current_address ? g_current_address : g_database->image().entry_point;
-    std::vector<gandon::Instruction> decoded;
-    const std::vector<gandon::Instruction>* instructions = nullptr;
+    std::vector<caliper::Instruction> decoded;
+    const std::vector<caliper::Instruction>* instructions = nullptr;
     if (const auto function = g_database->function_at(start)) {
         start = function->get().start;
         if (!function->get().instructions.empty()) instructions = &function->get().instructions;
     }
     if (!instructions) {
-        decoded = gandon::decode_x64(g_database->image(), start, 256);
+        decoded = caliper::decode_x64(g_database->image(), start, 256);
         instructions = &decoded;
     }
     if (instructions->empty()) {
@@ -10752,7 +10734,7 @@ void lift_current_function_to_llil(HWND window) {
     clear_llil_state();
     std::string lift_error;
     try {
-        g_llil_program = gandon::lift_x64_to_low_level_il(*instructions, lift_error);
+        g_llil_program = caliper::lift_x64_to_low_level_il(*instructions, lift_error);
     } catch (const std::bad_alloc&) {
         lift_error = "Not enough memory while lifting this function to LLIL.";
     } catch (const std::exception& exception) {
@@ -10789,11 +10771,11 @@ void execute_llil(HWND window, bool single_step) {
     }
     const auto result = single_step ? g_llil_emulator->step() : g_llil_emulator->run(100'000);
     std::wostringstream status;
-    if (result.stop == gandon::IlEmulationStop::Paused)
+    if (result.stop == caliper::IlEmulationStop::Paused)
         status << L"LLIL paused at statement " << std::dec << g_llil_emulator->statement_index();
-    else if (result.stop == gandon::IlEmulationStop::Returned)
+    else if (result.stop == caliper::IlEmulationStop::Returned)
         status << L"LLIL returned after " << std::dec << result.statements_executed << L" statement(s)";
-    else if (result.stop == gandon::IlEmulationStop::InstructionLimit)
+    else if (result.stop == caliper::IlEmulationStop::InstructionLimit)
         status << L"LLIL statement limit reached (" << std::dec << result.statements_executed << L")";
     else
         status << L"LLIL error: " << wide(result.error);
@@ -10878,7 +10860,7 @@ void write_llil_memory(HWND window) {
             if (token.size() != 2 || token.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
                 throw std::invalid_argument("Bytes must be two-digit hexadecimal values separated by spaces.");
             bytes.push_back(static_cast<std::uint8_t>(std::stoul(token, nullptr, 16)));
-            if (bytes.size() > gandon::LowLevelIlEmulator::maximum_mapped_bytes)
+            if (bytes.size() > caliper::LowLevelIlEmulator::maximum_mapped_bytes)
                 throw std::invalid_argument("LLIL input memory is limited to 64 MiB.");
         }
         if (bytes.empty()) throw std::invalid_argument("Enter at least one byte.");
@@ -11282,6 +11264,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         dock::init(window);
         HMENU menu = CreateMenu(), file = CreatePopupMenu();
         AppendMenuW(file, MF_STRING, ID_OPEN, L"Open Binary (PE/ELF/SO)...\tCtrl+O");
+        AppendMenuW(file, MF_STRING, ID_QUICK_START, L"Quick Start...");
         AppendMenuW(file, MF_STRING, ID_SAVE_DB, L"Save Database (.gnd)...\tCtrl+S");
         AppendMenuW(file, MF_STRING, ID_LOAD_DB, L"Load Database (.gnd)...\tCtrl+L");
         AppendMenuW(file, MF_STRING, ID_LOAD_PDB, L"Load PDB Symbols...");
@@ -11380,8 +11363,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         AppendMenuW(decomp_lang_menu, MF_STRING, ID_DECOMP_LANG_C, L"C (Classic)");
         AppendMenuW(decomp_lang_menu, MF_STRING, ID_DECOMP_LANG_CPP, L"C++");
         AppendMenuW(decomp_lang_menu, MF_STRING, ID_DECOMP_LANG_CS, L"C# (Unsafe)");
-        const UINT active_lang_id = g_decompile_lang == gandon::DecompileLanguage::C ? ID_DECOMP_LANG_C
-                                  : g_decompile_lang == gandon::DecompileLanguage::CSharp ? ID_DECOMP_LANG_CS
+        const UINT active_lang_id = g_decompile_lang == caliper::DecompileLanguage::C ? ID_DECOMP_LANG_C
+                                  : g_decompile_lang == caliper::DecompileLanguage::CSharp ? ID_DECOMP_LANG_CS
                                   : ID_DECOMP_LANG_CPP;
         CheckMenuRadioItem(decomp_lang_menu, ID_DECOMP_LANG_C, ID_DECOMP_LANG_CS, active_lang_id, MF_BYCOMMAND);
 
@@ -11442,7 +11425,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         AppendMenuW(view, MF_STRING, ID_REFRESH, L"Refresh Views\tCtrl+F5");
         dock::append_menu(view);
 
-        HMENU help = CreatePopupMenu(); AppendMenuW(help, MF_STRING, ID_ABOUT, L"About Gandon-PRO...");
+        HMENU help = CreatePopupMenu(); AppendMenuW(help, MF_STRING, ID_ABOUT, L"About Caliper-Pro...");
         HMENU plugins = CreatePopupMenu();
         AppendMenuW(plugins, MF_STRING, ID_PLUGIN_LOAD, L"Load Python Plugin...");
         AppendMenuW(plugins, MF_STRING, ID_PYTHON_PLUGIN_UNLOAD, L"Unload Python Plugin Actions");
@@ -11451,8 +11434,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         AppendMenuW(plugins, MF_STRING, ID_NATIVE_PLUGIN_LOAD, L"Load Native DLL Plugins");
         g_plugins_menu = plugins;
         HMENU search_menu = CreatePopupMenu();
-        AppendMenuW(search_menu, MF_STRING, ID_SEARCH, L"Text / Hex / Regex...\tAlt+T");
+        AppendMenuW(search_menu, MF_STRING, ID_SEARCH, L"Text...\tAlt+T");
+        AppendMenuW(search_menu, MF_STRING, ID_SEARCH_NEXT, L"Next Text\tCtrl+T");
         AppendMenuW(search_menu, MF_STRING, ID_SEARCH_SIGNATURE, L"Sequence of bytes / Signature...\tAlt+B");
+        AppendMenuW(search_menu, MF_STRING, searchui::RepeatBytes, L"Next sequence of bytes\tCtrl+B");
         AppendMenuW(search_menu, MF_STRING, ID_SEARCH_PROCESS_MEMORY, L"Process Memory...");
         AppendMenuW(search_menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(search_menu, MF_STRING, ID_LIST_XREFS, L"List Cross-References...\tX");
@@ -11461,6 +11446,9 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         AppendMenuW(options_menu, MF_STRING, ID_HIDDEN_SYMBOLS, L"Hidden Symbols...");
         AppendMenuW(options_menu, MF_STRING, ID_RESTORE_HIDDEN, L"Restore All Hidden Symbols");
         AppendMenuW(options_menu, MF_STRING | MF_CHECKED, ID_TOGGLE_MINIMAP, L"Graph Overview");
+        AppendMenuW(options_menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(options_menu, MF_STRING | (startup_dialogs_enabled() ? MF_CHECKED : MF_UNCHECKED),
+                    ID_OPT_SHOW_STARTUP, L"Display Quick Start at Startup");
         HMENU windows_menu = CreatePopupMenu();
         AppendMenuW(windows_menu, MF_STRING, ID_VIEW_GRAPH, L"IDA View-A (Graph)");
         AppendMenuW(windows_menu, MF_STRING, ID_VIEW_LISTING, L"IDA View-A (Text)");
@@ -11494,9 +11482,9 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         g_tree = CreateWindowExW(WS_EX_CLIENTEDGE, WC_TREEVIEWW, nullptr, WS_CHILD | WS_VISIBLE | TVS_HASLINES | TVS_LINESATROOT | TVS_SHOWSELALWAYS, 0, 0, 0, 0, window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_TREE)), g_instance, nullptr);
         g_tabs = CreateWindowExW(0, WC_TABCONTROLW, nullptr, WS_CHILD | WS_VISIBLE | TCS_TABS | TCS_OWNERDRAWFIXED, 0, 0, 0, 0, window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_TABS)), g_instance, nullptr);
         rebuild_tab_strip();
-        g_view = CreateWindowExW(WS_EX_CLIENTEDGE, L"GandonGraphView", nullptr, WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
-        g_minimap = CreateWindowExW(WS_EX_CLIENTEDGE, L"GandonMiniMap", nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
-        g_navband = CreateWindowExW(0, L"GandonNavBand", nullptr, WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
+        g_view = CreateWindowExW(WS_EX_CLIENTEDGE, L"CaliperGraphView", nullptr, WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
+        g_minimap = CreateWindowExW(WS_EX_CLIENTEDGE, L"CaliperMiniMap", nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
+        g_navband = CreateWindowExW(0, L"CaliperNavBand", nullptr, WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
         SetWindowSubclass(g_tabs, dark_background_subclass, 2, 0);
         SendMessageW(g_tabs, WM_SETFONT, reinterpret_cast<WPARAM>(g_ui_font), FALSE);
         TabCtrl_SetPadding(g_tabs, 12, 4);
@@ -11513,8 +11501,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 SendMessageW(g_editor, EM_SETTARGETDEVICE, 0, 1); // no word wrap, like IDA
                 CHARFORMAT2W format{}; format.cbSize = sizeof format; format.dwMask = CFM_COLOR; format.crTextColor = THEMED_RGB(215, 228, 238);
                 SendMessageW(g_editor, EM_SETCHARFORMAT, SCF_DEFAULT, reinterpret_cast<LPARAM>(&format));
+                RevokeDragDrop(g_editor);
             }
         }
+        g_strings_view = create_strings_view(window);
         SetWindowSubclass(g_editor, [](HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) -> LRESULT {
             if (m == WM_LBUTTONDBLCLK && g_database) {
                 const LRESULT r = DefSubclassProc(h, m, w, l);
@@ -11536,7 +11526,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             }
             return DefSubclassProc(h, m, w, l);
         }, 5, 0);
-        g_output = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Gandon-PRO ready (IDA Pro 9.5 mode).\r\nOpen a binary with File -> Open Binary (Ctrl+O)...\r\n", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
+        g_output = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"Caliper-Pro ready (IDA Pro 9.5 mode).\r\nOpen a binary with File -> Open Binary (Ctrl+O)...\r\n", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
         SendMessageW(g_output, WM_SETFONT, reinterpret_cast<WPARAM>(g_code_font), TRUE);
         flatten_client_edges();
         if (!g_light_theme) {
@@ -11622,6 +11612,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         g_minimap_visible = dock::is_visible(L"overview");
         CheckMenuItem(GetMenu(window), ID_TOGGLE_MINIMAP, MF_BYCOMMAND | (g_minimap_visible ? MF_CHECKED : MF_UNCHECKED));
         mcp_start_server(window);
+        DragAcceptFiles(window, TRUE);
+        ChangeWindowMessageFilterEx(window, WM_DROPFILES, MSGFLT_ALLOW, nullptr);
+        ChangeWindowMessageFilterEx(window, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
+        ChangeWindowMessageFilterEx(window, 0x0049, MSGFLT_ALLOW, nullptr); // WM_COPYGLOBALDATA
         return 0;
     }
     case WM_SIZE: {
@@ -11643,10 +11637,34 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         InvalidateRect(g_navband, nullptr, FALSE);
         MoveWindow(g_view, cl, content_top, content_width, content_height, TRUE);
         MoveWindow(g_editor, cl, content_top, content_width, content_height, TRUE);
+        if (g_strings_view) MoveWindow(g_strings_view, cl, content_top, content_width, content_height, TRUE);
         update_graph_scrollbars(g_view); InvalidateRect(g_minimap, nullptr, FALSE); return 0;
     }
     case WM_INITMENUPOPUP: dock::update_menu(reinterpret_cast<HMENU>(wparam)); break;
     case WM_APP + 77: if (auto* panel = reinterpret_cast<dock::Panel*>(wparam)) dock::dock_to(*panel, static_cast<dock::Area>(lparam)); return 0;
+    case WM_DROPFILES: {
+        HDROP drop = reinterpret_cast<HDROP>(wparam);
+        const UINT count = DragQueryFileW(drop, 0xFFFFFFFFu, nullptr, 0);
+        std::wstring dropped_path;
+        if (count > 0) {
+            const UINT len = DragQueryFileW(drop, 0, nullptr, 0);
+            if (len > 0) {
+                dropped_path.resize(len);
+                DragQueryFileW(drop, 0, dropped_path.data(), len + 1);
+            }
+        }
+        DragFinish(drop);
+        if (!dropped_path.empty()) {
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(dropped_path, ec)) {
+                SetForegroundWindow(window);
+                load_binary_path(window, dropped_path);
+            } else if (g_status) {
+                SetWindowTextW(g_status, L"Перетащите файл бинарника (не папку).");
+            }
+        }
+        return 0;
+    }
     case WM_TIMER:
         if (wparam == ID_SESSION_TIMER) save_session_backup();
         return 0;
@@ -11670,17 +11688,17 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         if (id == ID_ANALYZE_DOTNET) { analyze_dotnet_here(window); return 0; }
         if (id == ID_RECOVER_RTTI) { recover_rtti_here(window); return 0; }
         if (id == ID_DECOMP_LANG_C || id == ID_DECOMP_LANG_CPP || id == ID_DECOMP_LANG_CS) {
-            g_decompile_lang = id == ID_DECOMP_LANG_C ? gandon::DecompileLanguage::C
-                             : id == ID_DECOMP_LANG_CS ? gandon::DecompileLanguage::CSharp
-                             : gandon::DecompileLanguage::Cpp;
+            g_decompile_lang = id == ID_DECOMP_LANG_C ? caliper::DecompileLanguage::C
+                             : id == ID_DECOMP_LANG_CS ? caliper::DecompileLanguage::CSharp
+                             : caliper::DecompileLanguage::Cpp;
             CheckMenuRadioItem(GetMenu(window), ID_DECOMP_LANG_C, ID_DECOMP_LANG_CS, id, MF_BYCOMMAND);
             if (g_database) {
                 g_pseudocode = pseudocode_text_at(*g_database, g_current_address ? g_current_address : g_database->image().entry_point);
                 if (g_tabs && TabCtrl_GetCurSel(g_tabs) == 2) select_view(window, 2);
             }
             SetWindowTextW(g_status,
-                g_decompile_lang == gandon::DecompileLanguage::C ? L"Decompiler language: C"
-                : g_decompile_lang == gandon::DecompileLanguage::CSharp ? L"Decompiler language: C#"
+                g_decompile_lang == caliper::DecompileLanguage::C ? L"Decompiler language: C"
+                : g_decompile_lang == caliper::DecompileLanguage::CSharp ? L"Decompiler language: C#"
                 : L"Decompiler language: C++");
             return 0;
         }
@@ -11721,6 +11739,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         else if (id == ID_COLOR_RED) set_color_tag(window, THEMED_RGB(94, 45, 50), false);
         else if (id == ID_COLOR_BLUE) set_color_tag(window, THEMED_RGB(37, 62, 91), false);
         else if (id == ID_SEARCH) search_binary(window);
+        else if (id == ID_SEARCH_NEXT) search_next(window);
+        else if (id == searchui::RepeatBytes) searchui::repeat(window, true);
         else if (id == ID_JUMP_ADDR) jump_to_address(window);
         else if (id == ID_JUMP_BACK) jump_back(window);
         else if (id == ID_JUMP_FORWARD) jump_forward(window);
@@ -11735,7 +11755,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         else if (id == ID_XREFS_FROM) show_xrefs_popup(window, true);
         else if (id == ID_BOOKMARKS_POPUP) show_bookmarks_popup(window);
         else if (id == ID_JUMP_SEGMENT) show_segments_popup(window);
-        else if (id == ID_SEARCH_BYTES) search_signature(window);
+        else if (id == ID_SEARCH_BYTES) searchui::open(window, true);
         else if (id == ID_FOLLOW_CURSOR_ENTER) follow_operand_at_cursor(window);
         else if (id == ID_SWITCH_PSEUDO_DISASM) {
             if (active_view_kind() == ViewKind::Pseudocode) {
@@ -11778,7 +11798,14 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         else if (id == ID_MEMORY_SNAPSHOT) capture_memory_snapshot(window);
         else if (id == ID_MEMORY_COMPARE) compare_memory_snapshot(window);
         else if (id == ID_COMPARE) compare_binary(window);
-        else if (id == ID_ABOUT) MessageBoxW(window, L"Gandon-PRO Native\r\nCapstone x86/x64 analysis\r\nPython plugin bridge", L"About Gandon-PRO", MB_ICONINFORMATION);
+        else if (id == ID_ABOUT) show_about_dialog(window);
+        else if (id == ID_QUICK_START) run_quick_start(window);
+        else if (id == ID_OPT_SHOW_STARTUP) {
+            const bool next = !startup_dialogs_enabled();
+            set_startup_dialogs_enabled(next);
+            CheckMenuItem(GetMenu(window), ID_OPT_SHOW_STARTUP, MF_BYCOMMAND | (next ? MF_CHECKED : MF_UNCHECKED));
+            SetWindowTextW(g_status, next ? L"Quick start dialog will be shown at startup." : L"Quick start dialog disabled at startup.");
+        }
         else if (id == ID_RUN) start_debugger(window);
         else if (id == ID_PAUSE) pause_debugger(window);
         else if (id == ID_ANTI_DEBUG) toggle_hide_debugger(window);
@@ -11791,7 +11818,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         }
         else if (id == ID_DELETE_BP) remove_breakpoint(window);
         else if (id == ID_SIGMAKER) generate_signature(window);
-        else if (id == ID_SEARCH_SIGNATURE) search_signature(window);
+        else if (id == ID_SEARCH_SIGNATURE) searchui::open(window, true);
         else if (id == ID_PLUGIN_LOAD) load_python_plugin(window);
         else if (id == ID_PYTHON_PLUGIN_UNLOAD) unload_python_plugins(window);
         else if (id == ID_PLUGIN_FOLDER) open_python_plugins_folder();
@@ -11836,15 +11863,15 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             const auto chosen = prompt_decompile_language(window, g_decompile_lang, target_addr);
             if (!chosen) return 0;
             g_decompile_lang = *chosen;
-            const UINT lang_cmd = g_decompile_lang == gandon::DecompileLanguage::C ? ID_DECOMP_LANG_C
-                                : g_decompile_lang == gandon::DecompileLanguage::CSharp ? ID_DECOMP_LANG_CS
+            const UINT lang_cmd = g_decompile_lang == caliper::DecompileLanguage::C ? ID_DECOMP_LANG_C
+                                : g_decompile_lang == caliper::DecompileLanguage::CSharp ? ID_DECOMP_LANG_CS
                                 : ID_DECOMP_LANG_CPP;
             CheckMenuRadioItem(GetMenu(window), ID_DECOMP_LANG_C, ID_DECOMP_LANG_CS, lang_cmd, MF_BYCOMMAND);
             g_pseudocode = pseudocode_text_at(*g_database, target_addr);
             select_view(window, 2);
             SetWindowTextW(g_status,
-                g_decompile_lang == gandon::DecompileLanguage::C ? L"Decompiled to C"
-                : g_decompile_lang == gandon::DecompileLanguage::CSharp ? L"Decompiled to C#"
+                g_decompile_lang == caliper::DecompileLanguage::C ? L"Decompiled to C"
+                : g_decompile_lang == caliper::DecompileLanguage::CSharp ? L"Decompiled to C#"
                 : L"Decompiled to C++");
             return 0;
         }
@@ -11909,8 +11936,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             AppendMenuW(ctx_lang, MF_STRING, ID_DECOMP_LANG_C, L"C (Classic)");
             AppendMenuW(ctx_lang, MF_STRING, ID_DECOMP_LANG_CPP, L"C++");
             AppendMenuW(ctx_lang, MF_STRING, ID_DECOMP_LANG_CS, L"C# (Unsafe)");
-            const UINT ctx_active_lang = g_decompile_lang == gandon::DecompileLanguage::C ? ID_DECOMP_LANG_C
-                                       : g_decompile_lang == gandon::DecompileLanguage::CSharp ? ID_DECOMP_LANG_CS
+            const UINT ctx_active_lang = g_decompile_lang == caliper::DecompileLanguage::C ? ID_DECOMP_LANG_C
+                                       : g_decompile_lang == caliper::DecompileLanguage::CSharp ? ID_DECOMP_LANG_CS
                                        : ID_DECOMP_LANG_CPP;
             CheckMenuRadioItem(ctx_lang, ID_DECOMP_LANG_C, ID_DECOMP_LANG_CS, ctx_active_lang, MF_BYCOMMAND);
             AppendMenuW(context, MF_POPUP, reinterpret_cast<UINT_PTR>(ctx_lang), L"Decompiler Language");
@@ -12061,6 +12088,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             }
         }
         if (header->idFrom == ID_TABS && header->code == TCN_SELCHANGE) {
+            if (active_view_kind() == ViewKind::ViewA) restore_code_after_strings();
             if (is_graph_view_active()) rebuild_graph_model();
             g_session_tab = active_legacy_tab();
             set_editor_text();
@@ -12112,7 +12140,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         if (g_live_worker.joinable()) g_live_worker.join();
         if (g_debug_process.load()) stop_debugger(window);
         if (g_database && g_session_dirty) {
-            const auto choice = MessageBoxW(window, L"Сохранить рабочую сессию перед выходом?\r\nДа — сохранить .gnd и удалить backup.\r\nНет — удалить backup без сохранения.", L"Gandon-PRO", MB_YESNOCANCEL | MB_ICONQUESTION);
+            const auto choice = MessageBoxW(window, L"Сохранить рабочую сессию перед выходом?\r\nДа — сохранить .gnd и удалить backup.\r\nНет — удалить backup без сохранения.", L"Caliper-Pro", MB_YESNOCANCEL | MB_ICONQUESTION);
             if (choice == IDCANCEL) return 0;
             if (choice == IDYES) {
                 std::string error;
@@ -12170,6 +12198,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     }
     return DefWindowProcW(window, message, wparam, lparam);
 }
+#include "gui_startup_dialogs.inl"
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_command) {
@@ -12196,31 +12225,56 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_
     const wchar_t* code_font_name = plugin_font.empty() ? L"Consolas" : plugin_font.c_str();
     g_code_font = CreateFontW(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_DONTCARE, code_font_name);
     g_code_font_owned = true;
-    const wchar_t class_name[] = L"GandonProNativeWindow"; WNDCLASSW window_class{}; window_class.hInstance = instance; window_class.lpfnWndProc = window_proc; window_class.lpszClassName = class_name; window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW); window_class.hbrBackground = g_background;
+    const wchar_t class_name[] = L"CaliperProNativeWindow"; WNDCLASSW window_class{}; window_class.hInstance = instance; window_class.lpfnWndProc = window_proc; window_class.lpszClassName = class_name; window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW); window_class.hbrBackground = g_background;
     window_class.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1)); RegisterClassW(&window_class);
     if (HICON small_icon = static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0))) g_small_icon = small_icon;
-    WNDCLASSW graph_class{}; graph_class.hInstance = instance; graph_class.lpfnWndProc = graph_proc; graph_class.lpszClassName = L"GandonGraphView"; graph_class.hCursor = LoadCursorW(nullptr, IDC_ARROW); graph_class.hbrBackground = g_panel; graph_class.style = CS_DBLCLKS; RegisterClassW(&graph_class);
-    WNDCLASSW navband_class{}; navband_class.hInstance = instance; navband_class.lpfnWndProc = navband_proc; navband_class.lpszClassName = L"GandonNavBand"; navband_class.hCursor = LoadCursorW(nullptr, IDC_HAND); RegisterClassW(&navband_class);
-    WNDCLASSW minimap_class{}; minimap_class.hInstance = instance; minimap_class.lpfnWndProc = minimap_proc; minimap_class.lpszClassName = L"GandonMiniMap"; minimap_class.hCursor = LoadCursorW(nullptr, IDC_CROSS); minimap_class.hbrBackground = g_panel; RegisterClassW(&minimap_class);
-    HWND window = CreateWindowExW(0, class_name, L"Gandon-PRO 9.5 - Native Disassembler", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 850, nullptr, nullptr, instance, nullptr); if (!window) return 1;
+    WNDCLASSW graph_class{}; graph_class.hInstance = instance; graph_class.lpfnWndProc = graph_proc; graph_class.lpszClassName = L"CaliperGraphView"; graph_class.hCursor = LoadCursorW(nullptr, IDC_ARROW); graph_class.hbrBackground = g_panel; graph_class.style = CS_DBLCLKS; RegisterClassW(&graph_class);
+    WNDCLASSW navband_class{}; navband_class.hInstance = instance; navband_class.lpfnWndProc = navband_proc; navband_class.lpszClassName = L"CaliperNavBand"; navband_class.hCursor = LoadCursorW(nullptr, IDC_HAND); RegisterClassW(&navband_class);
+    WNDCLASSW minimap_class{}; minimap_class.hInstance = instance; minimap_class.lpfnWndProc = minimap_proc; minimap_class.lpszClassName = L"CaliperMiniMap"; minimap_class.hCursor = LoadCursorW(nullptr, IDC_CROSS); minimap_class.hbrBackground = g_panel; RegisterClassW(&minimap_class);
+    HWND window = CreateWindowExW(0, class_name, L"Caliper-Pro 9.5 - Native Disassembler", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 850, nullptr, nullptr, instance, nullptr); if (!window) return 1;
     g_main_window = window;
     if (g_small_icon) SendMessageW(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_small_icon));
     const BOOL dark = g_light_theme ? FALSE : TRUE;
     DwmSetWindowAttribute(window, 20, &dark, sizeof(dark));
     const COLORREF caption = THEMED_RGB(30, 34, 40);
     DwmSetWindowAttribute(window, 35, &caption, sizeof(caption));
-    ShowWindow(window, show_command); UpdateWindow(window);
-    g_live_kernel = skip_driver_prompt ? false : gandon::offer_memory_driver_setup(window);
-    CheckMenuItem(GetMenu(window), ID_KERNEL_BACKEND, MF_BYCOMMAND | (g_live_kernel ? MF_CHECKED : MF_UNCHECKED));
-    SetWindowTextW(g_status, g_live_kernel ? L"Kernel memory reader connected." : L"Using ReadProcessMemory; driver is optional.");
-    update_status_bar_panes();
+    std::wstring cli_path;
     if (command_line && *command_line) {
         std::wstring argument(command_line);
         const auto first = argument.find_first_not_of(L" \t");
         const auto last = argument.find_last_not_of(L" \t");
         if (first != std::wstring::npos) argument = argument.substr(first, last - first + 1);
         if (argument.size() >= 2 && argument.front() == L'"' && argument.back() == L'"') argument = argument.substr(1, argument.size() - 2);
-        if (!argument.empty() && std::filesystem::exists(argument)) load_binary_path(window, argument);
+        if (!argument.empty() && std::filesystem::exists(argument)) {
+            cli_path = std::move(argument);
+        }
+    }
+    int startup_action = 0;
+    std::wstring startup_file;
+    if (cli_path.empty() && startup_dialogs_enabled()) {
+        show_about_dialog(nullptr);
+        startup_action = run_quick_start_modal(nullptr, window, startup_file);
+        if (startup_action < 0) {
+            DestroyWindow(window);
+            return 0;
+        }
+    }
+    (void)show_command;
+    ShowWindow(window, SW_SHOWMAXIMIZED); UpdateWindow(window);
+    g_live_kernel = skip_driver_prompt ? false : caliper::offer_memory_driver_setup(window);
+    CheckMenuItem(GetMenu(window), ID_KERNEL_BACKEND, MF_BYCOMMAND | (g_live_kernel ? MF_CHECKED : MF_UNCHECKED));
+    SetWindowTextW(g_status, g_live_kernel ? L"Kernel memory reader connected." : L"Using ReadProcessMemory; driver is optional.");
+    update_status_bar_panes();
+    if (!cli_path.empty()) {
+        load_binary_path(window, cli_path);
+    } else if (startup_action == 1) {
+        open_binary(window);
+    } else if (startup_action == 2 && !startup_file.empty()) {
+        if (std::filesystem::exists(startup_file)) {
+            load_binary_path(window, startup_file);
+        } else {
+            MessageBoxW(window, (L"Файл не найден:\r\n" + startup_file).c_str(), L"Caliper-Pro: Quick Start", MB_ICONWARNING);
+        }
     }
     const ACCEL accelerators[] = {
         {FVIRTKEY | FCONTROL, 'O', ID_OPEN},
@@ -12229,6 +12283,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_
         {FVIRTKEY | FCONTROL | FALT, 'P', ID_APPLY_PATCHES},
         {FVIRTKEY | FCONTROL, 'F', ID_SEARCH},
         {FVIRTKEY | FALT, 'T', ID_SEARCH},
+        {FVIRTKEY | FCONTROL, 'T', ID_SEARCH_NEXT},
+        {FVIRTKEY, VK_F3, ID_SEARCH_NEXT},
+        {FVIRTKEY | FCONTROL, 'B', searchui::RepeatBytes},
         {FVIRTKEY | FALT, 'B', ID_SEARCH_BYTES},
         {FVIRTKEY | FCONTROL | FSHIFT, 'F', ID_SEARCH_SIGNATURE},
         {FVIRTKEY, 'G', ID_JUMP_ADDR},

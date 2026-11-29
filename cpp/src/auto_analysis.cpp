@@ -1,6 +1,6 @@
-#include "gandon/auto_analysis.hpp"
+#include "caliper/auto_analysis.hpp"
 
-#include "gandon/image_tables.hpp"
+#include "caliper/image_tables.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 bool parse_hex(const std::string& text, std::uint64_t& value) {
@@ -357,7 +357,7 @@ std::string SignatureSet::match(const BinaryImage& image, std::uint64_t address)
 
 std::string SignatureSet::to_text() const {
     std::ostringstream out;
-    out << "# gandon signatures: name: bytes (?? = wildcard)\n";
+    out << "# caliper signatures: name: bytes (?? = wildcard)\n";
     static const char* digits = "0123456789ABCDEF";
     for (const auto& e : entries_) {
         out << e.name << ":";
@@ -775,4 +775,4 @@ AutoAnalysisReport run_auto_analysis(AnalysisDatabase& db, const AutoAnalysisOpt
     return report;
 }
 
-} // namespace gandon
+} // namespace caliper

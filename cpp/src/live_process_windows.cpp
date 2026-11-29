@@ -1,4 +1,4 @@
-#include "gandon/live_process.hpp"
+#include "caliper/live_process.hpp"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -6,13 +6,13 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <winioctl.h>
-#include "gandon/kernel_protocol.h"
+#include "caliper/kernel_protocol.h"
 #include <algorithm>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
 
-namespace gandon {
+namespace caliper {
 namespace {
 struct Handle {
     HANDLE value{};
@@ -100,9 +100,9 @@ std::unique_ptr<LiveMemoryReader> open_live_process(std::uint32_t pid, bool kern
     try { return std::make_unique<WindowsReader>(pid, kernel); }
     catch (const std::exception& e) { error = e.what(); return {}; }
 }
-} // namespace gandon
+} // namespace caliper
 #else
-namespace gandon {
+namespace caliper {
 std::unique_ptr<LiveMemoryReader> open_live_process(std::uint32_t, bool, std::string& error) {
     error = "Live process access requires Windows"; return {};
 }

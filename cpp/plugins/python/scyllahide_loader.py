@@ -1,4 +1,4 @@
-"""Optional ScyllaHide integration for Gandon-PRO.
+"""Optional ScyllaHide integration for Caliper-Pro.
 
 This is kept as a separate, manually loaded plugin. It is intentionally not
 part of the core debugger startup path.
@@ -167,7 +167,7 @@ def inject_current_process(api):
         # The native GUI and this out-of-process plugin host do not share the
         # debugger object. Refresh the PID at click time so loading the plugin
         # before F9 still works.
-        pid_file = os.path.join(tempfile.gettempdir(), "gandon-pro-debug.pid")
+        pid_file = os.path.join(tempfile.gettempdir(), "caliper-pro-debug.pid")
         try:
             with open(pid_file, encoding="ascii") as handle:
                 pid = int(handle.read().strip(), 0)

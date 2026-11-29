@@ -1,6 +1,6 @@
-#include "gandon/core.hpp"
-#include "gandon/emulator.hpp"
-#include "gandon/il_emulator.hpp"
+#include "caliper/core.hpp"
+#include "caliper/emulator.hpp"
+#include "caliper/il_emulator.hpp"
 
 #include <cassert>
 #include <cstdio>
@@ -16,26 +16,26 @@
 
 namespace {
 void test_low_level_il_emulator_arithmetic_memory_and_return() {
-    gandon::LowLevelIlProgram program;
+    caliper::LowLevelIlProgram program;
     program.expressions = {
-        {gandon::IlExpressionOp::Constant, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0xFE, {}},
-        {gandon::IlExpressionOp::Constant, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 1, {}},
-        {gandon::IlExpressionOp::Add, 1, 0, 1},
-        {gandon::IlExpressionOp::SignExtend, 8, 2},
-        {gandon::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0x1000, {}},
-        {gandon::IlExpressionOp::Constant, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0x42, {}},
-        {gandon::IlExpressionOp::Load, 1, 4}
+        {caliper::IlExpressionOp::Constant, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0xFE, {}},
+        {caliper::IlExpressionOp::Constant, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 1, {}},
+        {caliper::IlExpressionOp::Add, 1, 0, 1},
+        {caliper::IlExpressionOp::SignExtend, 8, 2},
+        {caliper::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0x1000, {}},
+        {caliper::IlExpressionOp::Constant, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0x42, {}},
+        {caliper::IlExpressionOp::Load, 1, 4}
     };
     program.statements = {
-        {gandon::IlStatementOp::SetRegister, 8, 3, UINT32_MAX, UINT32_MAX, 0, 0, "rax"},
-        {gandon::IlStatementOp::Store, 1, 5, 4},
-        {gandon::IlStatementOp::Return, 8, 6}
+        {caliper::IlStatementOp::SetRegister, 8, 3, UINT32_MAX, UINT32_MAX, 0, 0, "rax"},
+        {caliper::IlStatementOp::Store, 1, 5, 4},
+        {caliper::IlStatementOp::Return, 8, 6}
     };
 
-    gandon::LowLevelIlEmulator emulator(std::move(program));
+    caliper::LowLevelIlEmulator emulator(std::move(program));
     assert(emulator.ready());
     const auto result = emulator.run(8);
-    assert(result.stop == gandon::IlEmulationStop::Returned);
+    assert(result.stop == caliper::IlEmulationStop::Returned);
     assert(result.statements_executed == 3);
     assert(result.return_value && *result.return_value == 0x42);
     std::uint64_t rax = 0;
@@ -46,86 +46,86 @@ void test_low_level_il_emulator_arithmetic_memory_and_return() {
 }
 
 void test_low_level_il_emulator_branches_and_instruction_budget() {
-    gandon::LowLevelIlProgram program;
+    caliper::LowLevelIlProgram program;
     program.expressions = {
-        {gandon::IlExpressionOp::Register, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0, "counter"},
-        {gandon::IlExpressionOp::Constant, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 3, {}},
-        {gandon::IlExpressionOp::UnsignedLessThan, 1, 0, 1},
-        {gandon::IlExpressionOp::Constant, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 1, {}},
-        {gandon::IlExpressionOp::Add, 1, 0, 3},
-        {gandon::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0, {}}
+        {caliper::IlExpressionOp::Register, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0, "counter"},
+        {caliper::IlExpressionOp::Constant, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 3, {}},
+        {caliper::IlExpressionOp::UnsignedLessThan, 1, 0, 1},
+        {caliper::IlExpressionOp::Constant, 1, UINT32_MAX, UINT32_MAX, UINT32_MAX, 1, {}},
+        {caliper::IlExpressionOp::Add, 1, 0, 3},
+        {caliper::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0, {}}
     };
     program.statements = {
-        {gandon::IlStatementOp::Branch, 1, UINT32_MAX, UINT32_MAX, 2, 1, 3},
-        {gandon::IlStatementOp::SetRegister, 1, 4, UINT32_MAX, UINT32_MAX, 0, 0, "counter"},
-        {gandon::IlStatementOp::Jump, 8, 5},
-        {gandon::IlStatementOp::Return, 1, 0}
+        {caliper::IlStatementOp::Branch, 1, UINT32_MAX, UINT32_MAX, 2, 1, 3},
+        {caliper::IlStatementOp::SetRegister, 1, 4, UINT32_MAX, UINT32_MAX, 0, 0, "counter"},
+        {caliper::IlStatementOp::Jump, 8, 5},
+        {caliper::IlStatementOp::Return, 1, 0}
     };
 
-    gandon::LowLevelIlEmulator emulator(std::move(program));
+    caliper::LowLevelIlEmulator emulator(std::move(program));
     std::string error;
     assert(emulator.ready() && emulator.set_register("counter", 0, error));
     auto result = emulator.run(2);
-    assert(result.stop == gandon::IlEmulationStop::InstructionLimit && result.statements_executed == 2);
+    assert(result.stop == caliper::IlEmulationStop::InstructionLimit && result.statements_executed == 2);
     result = emulator.run(16);
-    assert(result.stop == gandon::IlEmulationStop::Returned);
+    assert(result.stop == caliper::IlEmulationStop::Returned);
     assert(result.return_value && *result.return_value == 3);
 }
 
 void test_low_level_il_emulator_signed_compare_uses_operand_width() {
-    gandon::LowLevelIlProgram program;
+    caliper::LowLevelIlProgram program;
     program.expressions = {
-        {gandon::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, std::uint64_t{1} << 63, {}},
-        {gandon::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0, {}},
-        {gandon::IlExpressionOp::SignedLessThan, 1, 0, 1}
+        {caliper::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, std::uint64_t{1} << 63, {}},
+        {caliper::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0, {}},
+        {caliper::IlExpressionOp::SignedLessThan, 1, 0, 1}
     };
-    program.statements = {{gandon::IlStatementOp::Return, 1, 2}};
-    gandon::LowLevelIlEmulator emulator(std::move(program));
+    program.statements = {{caliper::IlStatementOp::Return, 1, 2}};
+    caliper::LowLevelIlEmulator emulator(std::move(program));
     const auto result = emulator.step();
-    assert(result.stop == gandon::IlEmulationStop::Returned);
+    assert(result.stop == caliper::IlEmulationStop::Returned);
     assert(result.return_value && *result.return_value == 1);
 }
 
 void test_low_level_il_emulator_rejects_unmapped_loads_and_divide_by_zero() {
-    gandon::LowLevelIlProgram load_program;
+    caliper::LowLevelIlProgram load_program;
     load_program.expressions = {
-        {gandon::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0x2000, {}},
-        {gandon::IlExpressionOp::Load, 4, 0}
+        {caliper::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0x2000, {}},
+        {caliper::IlExpressionOp::Load, 4, 0}
     };
-    load_program.statements = {{gandon::IlStatementOp::Return, 4, 1}};
-    gandon::LowLevelIlEmulator load_emulator(std::move(load_program));
+    load_program.statements = {{caliper::IlStatementOp::Return, 4, 1}};
+    caliper::LowLevelIlEmulator load_emulator(std::move(load_program));
     auto result = load_emulator.step();
-    assert(result.stop == gandon::IlEmulationStop::Error);
+    assert(result.stop == caliper::IlEmulationStop::Error);
     assert(result.error.find("unmapped") != std::string::npos);
 
     std::string error;
-    gandon::LowLevelIlProgram initialized_load_program;
+    caliper::LowLevelIlProgram initialized_load_program;
     initialized_load_program.expressions = {
-        {gandon::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0x2000, {}},
-        {gandon::IlExpressionOp::Load, 4, 0}
+        {caliper::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0x2000, {}},
+        {caliper::IlExpressionOp::Load, 4, 0}
     };
-    initialized_load_program.statements = {{gandon::IlStatementOp::Return, 4, 1}};
-    gandon::LowLevelIlEmulator initialized_load_emulator(std::move(initialized_load_program));
+    initialized_load_program.statements = {{caliper::IlStatementOp::Return, 4, 1}};
+    caliper::LowLevelIlEmulator initialized_load_emulator(std::move(initialized_load_program));
     const std::array<std::uint8_t, 4> input_memory{0x78, 0x56, 0x34, 0x12};
     assert(initialized_load_emulator.write_memory(0x2000, input_memory.data(), input_memory.size(), error));
     result = initialized_load_emulator.step();
-    assert(result.stop == gandon::IlEmulationStop::Returned);
+    assert(result.stop == caliper::IlEmulationStop::Returned);
     assert(result.return_value && *result.return_value == 0x12345678);
 
-    gandon::LowLevelIlProgram divide_program;
+    caliper::LowLevelIlProgram divide_program;
     divide_program.expressions = {
-        {gandon::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 7, {}},
-        {gandon::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0, {}},
-        {gandon::IlExpressionOp::UnsignedDivide, 8, 0, 1}
+        {caliper::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 7, {}},
+        {caliper::IlExpressionOp::Constant, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX, 0, {}},
+        {caliper::IlExpressionOp::UnsignedDivide, 8, 0, 1}
     };
-    divide_program.statements = {{gandon::IlStatementOp::Return, 8, 2}};
-    gandon::LowLevelIlEmulator divide_emulator(std::move(divide_program));
+    divide_program.statements = {{caliper::IlStatementOp::Return, 8, 2}};
+    caliper::LowLevelIlEmulator divide_emulator(std::move(divide_program));
     result = divide_emulator.step();
-    assert(result.stop == gandon::IlEmulationStop::Error);
+    assert(result.stop == caliper::IlEmulationStop::Error);
     assert(result.error.find("division by zero") != std::string::npos);
 
-    gandon::LowLevelIlProgram empty_program;
-    gandon::LowLevelIlEmulator bounded_memory_emulator(std::move(empty_program));
+    caliper::LowLevelIlProgram empty_program;
+    caliper::LowLevelIlEmulator bounded_memory_emulator(std::move(empty_program));
     const std::array<std::uint8_t, 4> original_region{1, 2, 3, 4};
     const std::array<std::uint8_t, 2> overlay{0xAA, 0xBB};
     const std::uint8_t adjacent = 0xCC;
@@ -138,12 +138,12 @@ void test_low_level_il_emulator_rejects_unmapped_loads_and_divide_by_zero() {
     assert(bounded_memory_emulator.read_memory(0x3000, actual_region.data(), actual_region.size(), error));
     assert(actual_region == expected_region);
 
-    gandon::BinaryImage image;
+    caliper::BinaryImage image;
     image.image_base = 0x400000;
     image.bytes = {0x90, 0xC3, 0x11, 0x22, 0x33};
     image.sections.push_back({".text", 0x1000, 4, 0, 2, 0});
     image.sections.push_back({".data", 0x2000, 4, 2, 3, 0});
-    gandon::LowLevelIlEmulator image_emulator(gandon::LowLevelIlProgram{});
+    caliper::LowLevelIlEmulator image_emulator(caliper::LowLevelIlProgram{});
     bool truncated = true;
     assert(image_emulator.map_image_sections(image, truncated, error));
     assert(!truncated && image_emulator.mapped_memory_bytes() == 8);
@@ -157,12 +157,12 @@ void test_low_level_il_emulator_rejects_unmapped_loads_and_divide_by_zero() {
 
     const std::uint8_t sentinel = 0;
     assert(!bounded_memory_emulator.write_memory(0x90000000, &sentinel,
-           gandon::LowLevelIlEmulator::maximum_mapped_bytes + 1, error));
+           caliper::LowLevelIlEmulator::maximum_mapped_bytes + 1, error));
     assert(error.find("memory budget") != std::string::npos);
 }
 
 void test_x64_il_lifter_arithmetic_and_extended_register_aliases() {
-    const std::vector<gandon::Instruction> instructions = {
+    const std::vector<caliper::Instruction> instructions = {
         {0x1000, 7, "mov", "r10, 0x1122334455667788", {}},
         {0x1007, 4, "mov", "r10b, 0xaa", {}},
         {0x100B, 5, "mov", "rax, 0x2a", {}},
@@ -170,12 +170,12 @@ void test_x64_il_lifter_arithmetic_and_extended_register_aliases() {
         {0x1014, 1, "ret", "", {}}
     };
     std::string error;
-    const auto program = gandon::lift_x64_to_low_level_il(instructions, error);
+    const auto program = caliper::lift_x64_to_low_level_il(instructions, error);
     assert(program && error.empty());
-    gandon::LowLevelIlEmulator emulator(*program);
+    caliper::LowLevelIlEmulator emulator(*program);
     assert(emulator.ready());
     const auto result = emulator.run();
-    assert(result.stop == gandon::IlEmulationStop::Returned);
+    assert(result.stop == caliper::IlEmulationStop::Returned);
     std::uint64_t rax = 0;
     std::uint64_t r10 = 0;
     assert(emulator.register_value("rax", rax, error) && rax == 43);
@@ -183,7 +183,7 @@ void test_x64_il_lifter_arithmetic_and_extended_register_aliases() {
 }
 
 void test_x64_il_lifter_resolves_conditional_branches() {
-    const std::vector<gandon::Instruction> instructions = {
+    const std::vector<caliper::Instruction> instructions = {
         {0x2000, 5, "mov", "rax, 0", {}},
         {0x2005, 4, "cmp", "rax, 0", {}},
         {0x2009, 2, "je", "0x2012", {}},
@@ -191,35 +191,35 @@ void test_x64_il_lifter_resolves_conditional_branches() {
         {0x2012, 1, "ret", "", {}}
     };
     std::string error;
-    const auto program = gandon::lift_x64_to_low_level_il(instructions, error);
+    const auto program = caliper::lift_x64_to_low_level_il(instructions, error);
     assert(program && error.empty());
-    gandon::LowLevelIlEmulator emulator(*program);
+    caliper::LowLevelIlEmulator emulator(*program);
     assert(emulator.ready());
     const auto result = emulator.run();
-    assert(result.stop == gandon::IlEmulationStop::Returned);
+    assert(result.stop == caliper::IlEmulationStop::Returned);
     std::uint64_t rax = 1;
     assert(emulator.register_value("rax", rax, error) && rax == 0);
 }
 
 void test_x64_il_lifter_arithmetic_flags_and_conditional_branches() {
-    const auto run_and_read_rax = [](const std::vector<gandon::Instruction>& instructions) {
+    const auto run_and_read_rax = [](const std::vector<caliper::Instruction>& instructions) {
         std::string error;
-        const auto program = gandon::lift_x64_to_low_level_il(instructions, error);
+        const auto program = caliper::lift_x64_to_low_level_il(instructions, error);
         assert(program && error.empty());
-        gandon::LowLevelIlEmulator emulator(*program);
+        caliper::LowLevelIlEmulator emulator(*program);
         assert(emulator.ready());
         for (const auto& expression : program->expressions)
-            if (expression.operation == gandon::IlExpressionOp::Register)
+            if (expression.operation == caliper::IlExpressionOp::Register)
                 assert(emulator.set_register(expression.register_name, 0, error));
         const auto result = emulator.run();
-        assert(result.stop == gandon::IlEmulationStop::Returned);
+        assert(result.stop == caliper::IlEmulationStop::Returned);
         std::uint64_t rax = 0;
         assert(emulator.register_value("rax", rax, error));
         return rax;
     };
 
     // -1 is signed-less-than 1 but unsigned-greater-than 1. JL must use SF XOR OF.
-    const std::vector<gandon::Instruction> signed_compare = {
+    const std::vector<caliper::Instruction> signed_compare = {
         {0x5000, 10, "mov", "rax, 0xffffffffffffffff", {}},
         {0x500A, 4, "cmp", "rax, 1", {}},
         {0x500E, 2, "jl", "0x501a", {}},
@@ -231,7 +231,7 @@ void test_x64_il_lifter_arithmetic_flags_and_conditional_branches() {
     assert(run_and_read_rax(signed_compare) == 1);
 
     // 0x7f + 1 sets OF; JO must take the branch even though the result is negative.
-    const std::vector<gandon::Instruction> signed_overflow = {
+    const std::vector<caliper::Instruction> signed_overflow = {
         {0x6000, 2, "mov", "al, 0x7f", {}},
         {0x6002, 2, "add", "al, 1", {}},
         {0x6004, 2, "jo", "0x6010", {}},
@@ -243,7 +243,7 @@ void test_x64_il_lifter_arithmetic_flags_and_conditional_branches() {
     assert(run_and_read_rax(signed_overflow) == 1);
 
     // TEST AL,1 produces odd parity, so JNP must branch.
-    const std::vector<gandon::Instruction> parity_branch = {
+    const std::vector<caliper::Instruction> parity_branch = {
         {0x7000, 2, "mov", "al, 1", {}},
         {0x7002, 2, "test", "al, 1", {}},
         {0x7004, 2, "jnp", "0x7010", {}},
@@ -256,7 +256,7 @@ void test_x64_il_lifter_arithmetic_flags_and_conditional_branches() {
 }
 
 void test_x64_il_lifter_memory_operands_and_rip_relative_lea() {
-    const std::vector<gandon::Instruction> instructions = {
+    const std::vector<caliper::Instruction> instructions = {
         {0x4000, 5, "mov", "rax, 0x5000", {}},
         {0x4005, 10, "mov", "qword ptr [rax + 0x8], 0x1122334455667788", {}},
         {0x400F, 8, "mov", "rbx, qword ptr [rax + 0x8]", {}},
@@ -264,12 +264,12 @@ void test_x64_il_lifter_memory_operands_and_rip_relative_lea() {
         {0x401E, 1, "ret", "", {}}
     };
     std::string error;
-    const auto program = gandon::lift_x64_to_low_level_il(instructions, error);
+    const auto program = caliper::lift_x64_to_low_level_il(instructions, error);
     assert(program && error.empty());
-    gandon::LowLevelIlEmulator emulator(*program);
+    caliper::LowLevelIlEmulator emulator(*program);
     assert(emulator.ready());
     const auto result = emulator.run();
-    assert(result.stop == gandon::IlEmulationStop::Returned);
+    assert(result.stop == caliper::IlEmulationStop::Returned);
     std::uint64_t rbx = 0;
     std::uint64_t r10 = 0;
     assert(emulator.register_value("rbx", rbx, error) && rbx == 0x1122334455667788);
@@ -277,7 +277,7 @@ void test_x64_il_lifter_memory_operands_and_rip_relative_lea() {
 }
 
 void test_x64_il_lifter_stack_push_pop_and_leave() {
-    const std::vector<gandon::Instruction> instructions = {
+    const std::vector<caliper::Instruction> instructions = {
         {0x8000, 1, "push", "rbp", {}},
         {0x8001, 3, "mov", "rbp, rsp", {}},
         {0x8004, 1, "leave", "", {}},
@@ -287,71 +287,71 @@ void test_x64_il_lifter_stack_push_pop_and_leave() {
         {0x8011, 1, "ret", "", {}}
     };
     std::string error;
-    const auto program = gandon::lift_x64_to_low_level_il(instructions, error);
+    const auto program = caliper::lift_x64_to_low_level_il(instructions, error);
     assert(program && error.empty());
-    gandon::LowLevelIlEmulator emulator(*program);
+    caliper::LowLevelIlEmulator emulator(*program);
     assert(emulator.ready());
     assert(emulator.set_register("rsp", 0x8000, error));
     assert(emulator.set_register("rbp", 0x123456789ABCDEF0, error));
     const auto stack_result = emulator.run();
-    assert(stack_result.stop == gandon::IlEmulationStop::Returned);
+    assert(stack_result.stop == caliper::IlEmulationStop::Returned);
     std::uint64_t rsp_after = 0, rbp = 0, rbx = 0;
     assert(emulator.register_value("rsp", rsp_after, error) && rsp_after == 0x8000);
     assert(emulator.register_value("rbp", rbp, error) && rbp == 0x123456789ABCDEF0);
     assert(emulator.register_value("rbx", rbx, error) && rbx == 0x1122334455667788);
     assert(emulator.mapped_memory_bytes() == 8);
 
-    const std::vector<gandon::Instruction> sign_extended_push = {
+    const std::vector<caliper::Instruction> sign_extended_push = {
         {0x9000, 2, "push", "-1", {0x6A, 0xFF}},
         {0x9002, 1, "pop", "rax", {}},
         {0x9003, 1, "ret", "", {}}
     };
-    const auto sign_extended_program = gandon::lift_x64_to_low_level_il(sign_extended_push, error);
+    const auto sign_extended_program = caliper::lift_x64_to_low_level_il(sign_extended_push, error);
     assert(sign_extended_program && error.empty());
-    gandon::LowLevelIlEmulator immediate_emulator(*sign_extended_program);
+    caliper::LowLevelIlEmulator immediate_emulator(*sign_extended_program);
     assert(immediate_emulator.set_register("rsp", 0xA000, error));
     const auto immediate_result = immediate_emulator.run();
-    assert(immediate_result.stop == gandon::IlEmulationStop::Returned);
+    assert(immediate_result.stop == caliper::IlEmulationStop::Returned);
     std::uint64_t pushed_value = 0;
     assert(immediate_emulator.register_value("rax", pushed_value, error) && pushed_value == UINT64_MAX);
 
-    const std::vector<gandon::Instruction> ambiguous_push = {{0x9100, 5, "push", "0xFFFFFFFF", {}}};
-    assert(!gandon::lift_x64_to_low_level_il(ambiguous_push, error));
+    const std::vector<caliper::Instruction> ambiguous_push = {{0x9100, 5, "push", "0xFFFFFFFF", {}}};
+    assert(!caliper::lift_x64_to_low_level_il(ambiguous_push, error));
     assert(error.find("encoded width") != std::string::npos);
 
-    const std::vector<gandon::Instruction> unsupported = {{0x9000, 2, "pop", "eax", {}}};
-    assert(!gandon::lift_x64_to_low_level_il(unsupported, error));
+    const std::vector<caliper::Instruction> unsupported = {{0x9000, 2, "pop", "eax", {}}};
+    assert(!caliper::lift_x64_to_low_level_il(unsupported, error));
     assert(error.find("64-bit registers only") != std::string::npos);
 
-    const std::vector<gandon::Instruction> underflow_code = {
+    const std::vector<caliper::Instruction> underflow_code = {
         {0xA000, 1, "push", "rax", {}}, {0xA001, 1, "ret", "", {}}
     };
-    const auto underflow_program = gandon::lift_x64_to_low_level_il(underflow_code, error);
+    const auto underflow_program = caliper::lift_x64_to_low_level_il(underflow_code, error);
     assert(underflow_program);
-    gandon::LowLevelIlEmulator underflow_emulator(*underflow_program);
+    caliper::LowLevelIlEmulator underflow_emulator(*underflow_program);
     assert(underflow_emulator.set_register("rsp", 4, error));
     assert(underflow_emulator.set_register("rax", 0x55, error));
     auto failure_result = underflow_emulator.run();
-    assert(failure_result.stop == gandon::IlEmulationStop::Error && failure_result.error.find("underflow") != std::string::npos);
+    assert(failure_result.stop == caliper::IlEmulationStop::Error && failure_result.error.find("underflow") != std::string::npos);
     std::uint64_t rsp = 0;
     assert(underflow_emulator.register_value("rsp", rsp, error) && rsp == 4);
 
-    const std::vector<gandon::Instruction> unmapped_pop_code = {
+    const std::vector<caliper::Instruction> unmapped_pop_code = {
         {0xB000, 1, "pop", "rbx", {}}, {0xB001, 1, "ret", "", {}}
     };
-    const auto unmapped_pop_program = gandon::lift_x64_to_low_level_il(unmapped_pop_code, error);
+    const auto unmapped_pop_program = caliper::lift_x64_to_low_level_il(unmapped_pop_code, error);
     assert(unmapped_pop_program);
-    gandon::LowLevelIlEmulator unmapped_pop_emulator(*unmapped_pop_program);
+    caliper::LowLevelIlEmulator unmapped_pop_emulator(*unmapped_pop_program);
     assert(unmapped_pop_emulator.set_register("rsp", 0x9000, error));
     failure_result = unmapped_pop_emulator.run();
-    assert(failure_result.stop == gandon::IlEmulationStop::Error && failure_result.error.find("unmapped") != std::string::npos);
+    assert(failure_result.stop == caliper::IlEmulationStop::Error && failure_result.error.find("unmapped") != std::string::npos);
     assert(unmapped_pop_emulator.register_value("rsp", rsp, error) && rsp == 0x9000);
 }
 
 void test_x64_il_lifter_fails_closed_for_unsupported_instructions() {
-    const std::vector<gandon::Instruction> instructions = {{0x3000, 2, "call", "rax", {}}};
+    const std::vector<caliper::Instruction> instructions = {{0x3000, 2, "call", "rax", {}}};
     std::string error;
-    assert(!gandon::lift_x64_to_low_level_il(instructions, error));
+    assert(!caliper::lift_x64_to_low_level_il(instructions, error));
     assert(error.find("Unsupported instruction") != std::string::npos);
 }
 
@@ -418,7 +418,7 @@ void test_elf_symbol_loading() {
 
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto path = std::filesystem::temp_directory_path() /
-        ("gandon-elf-symbol-test-" + std::to_string(stamp) + ".elf");
+        ("caliper-elf-symbol-test-" + std::to_string(stamp) + ".elf");
     {
         std::ofstream output(path, std::ios::binary);
         assert(output);
@@ -426,7 +426,7 @@ void test_elf_symbol_loading() {
         assert(output);
     }
 
-    gandon::BinaryImage image;
+    caliper::BinaryImage image;
     std::string error;
     assert(image.load(path, error));
     assert(image.bytes == bytes);
@@ -434,8 +434,8 @@ void test_elf_symbol_loading() {
     assert(image.symbols.front().name == "named_fn");
     assert(image.symbols.front().kind == 2);
     assert(image.symbols.front().size == 8);
-    assert(image.architecture == gandon::MachineArchitecture::X64);
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    assert(image.architecture == caliper::MachineArchitecture::X64);
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     assert(!analyzed.functions().empty());
     assert(analyzed.functions().front().name == "named_fn");
@@ -475,14 +475,14 @@ void test_elf_dynamic_jump_slot_import_loading() {
     write_section(bytes, 0x480, name_offset(".shstrtab"), 3, 0, 0, 0x200, section_names.size());
 
     const auto path = std::filesystem::temp_directory_path() /
-        ("gandon-elf-import-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".elf");
+        ("caliper-elf-import-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".elf");
     {
         std::ofstream output(path, std::ios::binary);
         assert(output);
         output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
         assert(output);
     }
-    gandon::BinaryImage image;
+    caliper::BinaryImage image;
     std::string error;
     assert(image.load(path, error));
     assert(image.imports.size() == 1);
@@ -492,11 +492,11 @@ void test_elf_dynamic_jump_slot_import_loading() {
 }
 
 void test_failed_binary_reload_clears_stale_metadata() {
-    gandon::BinaryImage image;
+    caliper::BinaryImage image;
     image.path = "old-image.elf";
     image.bytes = {0x7f, 'E', 'L', 'F'};
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = false;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -506,21 +506,21 @@ void test_failed_binary_reload_clears_stale_metadata() {
 
     std::string error;
     const auto missing_path = std::filesystem::temp_directory_path() /
-        ("gandon-missing-reload-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        ("caliper-missing-reload-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     assert(!image.load(missing_path, error));
     assert(!error.empty());
     assert(image.path.empty());
     assert(image.bytes.empty());
     assert(image.bytes.capacity() == 0);
-    assert(image.format == gandon::BinaryFormat::Unknown);
-    assert(image.architecture == gandon::MachineArchitecture::Unknown);
+    assert(image.format == caliper::BinaryFormat::Unknown);
+    assert(image.architecture == caliper::MachineArchitecture::Unknown);
     assert(image.is_64_bit);
     assert(image.image_base == 0 && image.entry_point == 0);
     assert(image.sections.empty() && image.symbols.empty() && image.imports.empty());
     assert(image.sections.capacity() == 0 && image.symbols.capacity() == 0 && image.imports.capacity() == 0);
 
     const auto malformed_path = std::filesystem::temp_directory_path() /
-        ("gandon-malformed-reload-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        ("caliper-malformed-reload-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     {
         std::ofstream output(malformed_path, std::ios::binary);
         const std::uint8_t malformed[] = {0, 1, 2, 3, 4, 5, 6, 7};
@@ -548,7 +548,7 @@ void test_large_sparse_elf_load_uses_exact_file_extent() {
     put64(header, 96, file_size); put64(header, 104, file_size); put64(header, 112, 0x1000);
 
     const auto path = std::filesystem::temp_directory_path() /
-        ("gandon-large-sparse-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".elf");
+        ("caliper-large-sparse-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".elf");
     {
         std::ofstream output(path, std::ios::binary);
         assert(output);
@@ -557,7 +557,7 @@ void test_large_sparse_elf_load_uses_exact_file_extent() {
         output.put('\0');
         assert(output);
     }
-    gandon::BinaryImage image;
+    caliper::BinaryImage image;
     std::string error;
     assert(image.load(path, error));
     assert(error.empty());
@@ -581,7 +581,7 @@ void test_large_sparse_elf_load_uses_exact_file_extent() {
 }
 
 void test_wildcard_signature_search_keeps_overlaps_and_caps_results() {
-    gandon::BinaryImage image;
+    caliper::BinaryImage image;
     image.image_base = 0x1000;
     image.bytes = {0xAA, 0xAA, 0xAA, 0x00};
     const std::vector<std::optional<std::uint8_t>> overlapping{0xAA, 0xAA};
@@ -600,7 +600,7 @@ void test_wildcard_signature_search_keeps_overlaps_and_caps_results() {
 }
 
 void test_exact_byte_search_retains_unlimited_legacy_results() {
-    gandon::BinaryImage image;
+    caliper::BinaryImage image;
     image.image_base = 0x100000;
     image.bytes.assign(10025, 0x90);
     const auto matches = image.find_bytes({0x90});
@@ -610,8 +610,8 @@ void test_exact_byte_search_retains_unlimited_legacy_results() {
 }
 
 void test_xref_address_index_tracks_incoming_outgoing_and_updates() {
-    gandon::BinaryImage image;
-    gandon::AnalysisDatabase database(std::move(image));
+    caliper::BinaryImage image;
+    caliper::AnalysisDatabase database(std::move(image));
     database.add_xref({0x10, 0x20, "call"});
     database.add_xref({0x30, 0x10, "data"});
     auto references = database.xrefs_at(0x10);
@@ -627,8 +627,8 @@ void test_xref_address_index_tracks_incoming_outgoing_and_updates() {
 }
 
 void test_xref_budget_is_bounded_and_discovery_releases_old_storage() {
-    gandon::BinaryImage image;
-    gandon::AnalysisDatabase database(std::move(image));
+    caliper::BinaryImage image;
+    caliper::AnalysisDatabase database(std::move(image));
     constexpr std::size_t limit = 500'000;
     for (std::size_t index = 0; index <= limit; ++index)
         database.add_xref({index, index + 1, "data"});
@@ -646,9 +646,9 @@ void test_xref_budget_is_bounded_and_discovery_releases_old_storage() {
 }
 
 void test_discovery_releases_function_and_xref_cache_memory() {
-    gandon::BinaryImage image;
-    gandon::AnalysisDatabase database(std::move(image));
-    gandon::Function cached_function;
+    caliper::BinaryImage image;
+    caliper::AnalysisDatabase database(std::move(image));
+    caliper::Function cached_function;
     cached_function.start = 0x1000;
     cached_function.name = "cached-function";
     cached_function.instructions.resize(256);
@@ -670,9 +670,9 @@ void test_discovery_releases_function_and_xref_cache_memory() {
 }
 
 void test_function_discovery_exceeds_legacy_limit() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x140000000;
     image.entry_point = image.image_base + 0x1000;
@@ -686,7 +686,7 @@ void test_function_discovery_exceeds_legacy_limit() {
         image.bytes[offset + 2] = 0x89; image.bytes[offset + 3] = 0xE5;
         image.bytes[offset + 4] = 0xC3;
     }
-    gandon::AnalysisDatabase database(std::move(image));
+    caliper::AnalysisDatabase database(std::move(image));
     database.discover_basic_xrefs();
     assert(database.functions().size() == candidate_count);
     assert(!database.functions_truncated());
@@ -694,9 +694,9 @@ void test_function_discovery_exceeds_legacy_limit() {
     // The previous 8192-entry cap also truncated authoritative x64 .pdata
     // tables, so cover the real unwind-metadata path independently of prologue
     // scanning.
-    gandon::BinaryImage unwind_image;
-    unwind_image.format = gandon::BinaryFormat::PE;
-    unwind_image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage unwind_image;
+    unwind_image.format = caliper::BinaryFormat::PE;
+    unwind_image.architecture = caliper::MachineArchitecture::X64;
     unwind_image.is_64_bit = true;
     unwind_image.image_base = 0x140000000;
     unwind_image.entry_point = unwind_image.image_base + 0x1000;
@@ -726,16 +726,16 @@ void test_function_discovery_exceeds_legacy_limit() {
         put32(unwind_image.bytes, entry + 4, begin_rva + function_stride);
         unwind_image.bytes[text_raw + index * function_stride] = 0xC3;
     }
-    gandon::AnalysisDatabase unwind_database(std::move(unwind_image));
+    caliper::AnalysisDatabase unwind_database(std::move(unwind_image));
     unwind_database.discover_basic_xrefs();
     assert(unwind_database.functions().size() == candidate_count);
     assert(!unwind_database.functions_truncated());
 }
 
 void test_pe_xrefs_use_decoded_instruction_boundaries() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x140000000;
     image.entry_point = image.image_base + 0x100;
@@ -756,7 +756,7 @@ void test_pe_xrefs_use_decoded_instruction_boundaries() {
     image.bytes[0x125] = 0xC3;
     image.bytes[0x140] = 0xC3;
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     const auto false_source = 0x140000101ull;
     const auto false_target = 0x140000106ull;
@@ -764,27 +764,27 @@ void test_pe_xrefs_use_decoded_instruction_boundaries() {
     const auto real_target = 0x140000120ull;
     const auto nested_target = 0x140000140ull;
     assert(std::none_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [false_source](const gandon::Xref& xref) { return xref.from == false_source; }));
+        [false_source](const caliper::Xref& xref) { return xref.from == false_source; }));
     assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [real_source, real_target](const gandon::Xref& xref) {
+        [real_source, real_target](const caliper::Xref& xref) {
             return xref.from == real_source && xref.to == real_target && xref.kind == "call";
         }));
     assert(std::any_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [real_target](const gandon::Function& function) { return function.start == real_target; }));
+        [real_target](const caliper::Function& function) { return function.start == real_target; }));
     assert(std::any_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [nested_target](const gandon::Function& function) { return function.start == nested_target; }));
+        [nested_target](const caliper::Function& function) { return function.start == nested_target; }));
     assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [real_target, nested_target](const gandon::Xref& xref) {
+        [real_target, nested_target](const caliper::Xref& xref) {
             return xref.from == real_target && xref.to == nested_target && xref.kind == "call";
         }));
     assert(std::none_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [false_target](const gandon::Function& function) { return function.start == false_target; }));
+        [false_target](const caliper::Function& function) { return function.start == false_target; }));
 }
 
 void test_pe_unwind_metadata_suppresses_false_prologue_functions() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x140000000;
     image.entry_point = image.image_base + 0x1000;
@@ -805,26 +805,26 @@ void test_pe_unwind_metadata_suppresses_false_prologue_functions() {
     image.bytes[0x212] = 0x89; image.bytes[0x213] = 0xE5; // prologue-like bytes inside .text data
     image.bytes[0x214] = 0xC3;
 
-    gandon::AnalysisDatabase analyzed(image);
+    caliper::AnalysisDatabase analyzed(image);
     analyzed.discover_basic_xrefs();
     assert(std::any_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x140001000ull; }));
+        [](const caliper::Function& function) { return function.start == 0x140001000ull; }));
     assert(std::none_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x140001010ull; }));
+        [](const caliper::Function& function) { return function.start == 0x140001010ull; }));
 
     auto malformed_table_image = image;
     put32(malformed_table_image.bytes, 0x300, 0x2000); // invalid: points into non-executable .pdata
     put32(malformed_table_image.bytes, 0x304, 0x2010);
-    gandon::AnalysisDatabase malformed_table(std::move(malformed_table_image));
+    caliper::AnalysisDatabase malformed_table(std::move(malformed_table_image));
     malformed_table.discover_basic_xrefs();
     assert(std::any_of(malformed_table.functions().begin(), malformed_table.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x140001010ull; }));
+        [](const caliper::Function& function) { return function.start == 0x140001010ull; }));
 }
 
 void test_pe_export_ordinal_is_bounded_by_function_count() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x140000000;
     image.entry_point = image.image_base + 0x1000;
@@ -860,19 +860,19 @@ void test_pe_export_ordinal_is_bounded_by_function_count() {
     image.bytes[0x200] = 0xC3;
     image.bytes[0x210] = 0xC3;
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     assert(std::none_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x140001010ull; }));
+        [](const caliper::Function& function) { return function.start == 0x140001010ull; }));
     assert(std::none_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x140003080ull; }));
+        [](const caliper::Function& function) { return function.start == 0x140003080ull; }));
     assert(std::none_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x140001020ull; }));
+        [](const caliper::Function& function) { return function.start == 0x140001020ull; }));
 }
 
 void test_pe_function_decode_walks_branches_and_stops_at_ret() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
     image.is_64_bit = true;
     image.image_base = 0x140000000;
     image.entry_point = image.image_base + 0x100;
@@ -889,19 +889,19 @@ void test_pe_function_decode_walks_branches_and_stops_at_ret() {
     std::copy(std::begin(code), std::end(code), image.bytes.begin() + 0x100);
     const std::uint8_t near_condition[] = {0x0F, 0x84, 0x01, 0x00, 0x00, 0x00, 0xC3}; // je +1; ret
     std::copy(std::begin(near_condition), std::end(near_condition), image.bytes.begin() + 0x120);
-    const auto short_branch = gandon::decode_instructions(image, image.entry_point, 1);
-    const auto near_branch = gandon::decode_instructions(image, image.image_base + 0x120, 1);
+    const auto short_branch = caliper::decode_instructions(image, image.entry_point, 1);
+    const auto near_branch = caliper::decode_instructions(image, image.image_base + 0x120, 1);
     assert(short_branch.size() == 1 && short_branch[0].mnemonic == "jne");
     assert(near_branch.size() == 1 && near_branch[0].mnemonic == "je");
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     const auto function = std::find_if(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& item) { return item.start == 0x140000100ull; });
+        [](const caliper::Function& item) { return item.start == 0x140000100ull; });
     assert(function != analyzed.functions().end());
     const auto has_instruction = [&](std::uint64_t address) {
         return std::any_of(function->instructions.begin(), function->instructions.end(),
-            [address](const gandon::Instruction& item) { return item.address == address; });
+            [address](const caliper::Instruction& item) { return item.address == address; });
     };
     assert(has_instruction(0x140000100ull));
     assert(has_instruction(0x140000102ull));
@@ -910,12 +910,12 @@ void test_pe_function_decode_walks_branches_and_stops_at_ret() {
     assert(has_instruction(0x14000010Dull));
     assert(!has_instruction(0x14000010Eull));
     assert(std::none_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) { return xref.from == 0x14000010Eull; }));
+        [](const caliper::Xref& xref) { return xref.from == 0x14000010Eull; }));
 }
 
 void test_pe_call_on_alternate_cfg_branch_discovers_callee() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
     image.is_64_bit = true;
     image.image_base = 0x140000000;
     image.entry_point = image.image_base + 0x100;
@@ -927,20 +927,20 @@ void test_pe_call_on_alternate_cfg_branch_discovers_callee() {
     image.bytes[0x108] = 0xC3;
     image.bytes[0x140] = 0xC3;
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     assert(std::any_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x140000140ull; }));
+        [](const caliper::Function& function) { return function.start == 0x140000140ull; }));
     assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) {
+        [](const caliper::Xref& xref) {
             return xref.from == 0x140000103ull && xref.to == 0x140000140ull && xref.kind == "call";
         }));
 }
 
 void test_arm64_decoder_and_direct_control_flow_xrefs() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::ARM64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -958,8 +958,8 @@ void test_arm64_decoder_and_direct_control_flow_xrefs() {
     put_instruction(0x10C, 0xD65F03C0); // ret
     put_instruction(0x110, 0xD65F03C0); // callee ret
 
-    const auto decoded = gandon::decode_instructions(image, image.entry_point, 4);
-#if defined(GANDON_TEST_HAS_CAPSTONE)
+    const auto decoded = caliper::decode_instructions(image, image.entry_point, 4);
+#if defined(CALIPER_TEST_HAS_CAPSTONE)
     assert(!decoded.empty());
 #else
     if (decoded.empty()) return; // Capstone is optional in dependency-free builds.
@@ -968,22 +968,22 @@ void test_arm64_decoder_and_direct_control_flow_xrefs() {
     assert(decoded[0].mnemonic == "bl" && decoded[0].size == 4);
     assert(decoded[1].mnemonic == "b.eq" && decoded[1].size == 4);
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     assert(std::any_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x401010; }));
-    assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(), [](const gandon::Xref& xref) {
+        [](const caliper::Function& function) { return function.start == 0x401010; }));
+    assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(), [](const caliper::Xref& xref) {
         return xref.from == 0x401000 && xref.to == 0x401010 && xref.kind == "call";
     }));
-    assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(), [](const gandon::Xref& xref) {
+    assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(), [](const caliper::Xref& xref) {
         return xref.from == 0x401004 && xref.to == 0x40100C && xref.kind == "jcc";
     }));
 }
 
 void test_arm64_adrp_add_load_sequence_resolves_data_xref() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::ARM64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -994,23 +994,23 @@ void test_arm64_adrp_add_load_sequence_resolves_data_xref() {
     std::memcpy(image.bytes.data() + 0x1000, code, sizeof(code));
     const std::string text = "ARM64_STRING";
     std::copy(text.begin(), text.end(), image.bytes.begin() + 0x2020);
-    const auto decoded = gandon::decode_instructions(image, image.entry_point, 5);
-#if defined(GANDON_TEST_HAS_CAPSTONE)
+    const auto decoded = caliper::decode_instructions(image, image.entry_point, 5);
+#if defined(CALIPER_TEST_HAS_CAPSTONE)
     assert(decoded.size() >= 4);
     assert(decoded[0].mnemonic == "adrp" && decoded[1].mnemonic == "add" &&
            decoded[2].mnemonic == "mov" && decoded[3].mnemonic == "ldr");
 #else
     if (decoded.empty()) return;
 #endif
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
-    assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(), [](const gandon::Xref& xref) {
+    assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(), [](const caliper::Xref& xref) {
         return xref.from == 0x40100C && xref.to == 0x402020 && xref.kind == "string";
     }));
 
-    gandon::BinaryImage got_image;
-    got_image.format = gandon::BinaryFormat::ELF;
-    got_image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage got_image;
+    got_image.format = caliper::BinaryFormat::ELF;
+    got_image.architecture = caliper::MachineArchitecture::ARM64;
     got_image.is_64_bit = true;
     got_image.image_base = 0x400000;
     got_image.entry_point = 0x401000;
@@ -1023,20 +1023,20 @@ void test_arm64_adrp_add_load_sequence_resolves_data_xref() {
     const std::uint64_t string_address = 0x402020;
     std::memcpy(got_image.bytes.data() + 0x2000, &string_address, sizeof(string_address));
     std::copy(text.begin(), text.end(), got_image.bytes.begin() + 0x2020);
-    gandon::AnalysisDatabase got_analysis(std::move(got_image));
+    caliper::AnalysisDatabase got_analysis(std::move(got_image));
     got_analysis.discover_basic_xrefs();
-    assert(std::any_of(got_analysis.xrefs().begin(), got_analysis.xrefs().end(), [](const gandon::Xref& xref) {
+    assert(std::any_of(got_analysis.xrefs().begin(), got_analysis.xrefs().end(), [](const caliper::Xref& xref) {
         return xref.from == 0x401000 && xref.to == 0x402000 && xref.kind == "import:ELF!puts";
     }));
-    assert(std::any_of(got_analysis.xrefs().begin(), got_analysis.xrefs().end(), [](const gandon::Xref& xref) {
+    assert(std::any_of(got_analysis.xrefs().begin(), got_analysis.xrefs().end(), [](const caliper::Xref& xref) {
         return xref.from == 0x401004 && xref.to == 0x402020 && xref.kind == "string";
     }));
 }
 
 void test_arm64_emulation_executes_and_returns() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::ARM64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1044,25 +1044,25 @@ void test_arm64_emulation_executes_and_returns() {
     image.sections.push_back({".text", 0x1000, 0x100, 0x100, 0x100, 0x20000000});
     const std::uint32_t code[]{0xD2800540, 0x91000400, 0xD65F03C0}; // mov x0,#42; add x0,x0,#1; ret
     std::memcpy(image.bytes.data() + 0x100, code, sizeof(code));
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     if (!emulator.ready()) { std::fprintf(stderr, "ARM64 emulator initialization: %s\n", emulator.error().c_str()); std::abort(); }
     std::string error;
     std::uint64_t initial_pc{};
     assert(emulator.register_value("PC", initial_pc, error) && initial_pc == image.entry_point);
     const auto result = emulator.run(16, 100'000);
-    if (result.stop != gandon::EmulationStop::Returned)
+    if (result.stop != caliper::EmulationStop::Returned)
         std::fprintf(stderr, "ARM64 stop=%d pc=0x%llx executed=%zu error=%s\n", static_cast<int>(result.stop),
             static_cast<unsigned long long>(result.program_counter), result.instructions_executed, result.error.c_str());
-    assert(result.stop == gandon::EmulationStop::Returned);
+    assert(result.stop == caliper::EmulationStop::Returned);
     std::uint64_t value{};
     assert(emulator.register_value("X0", value, error) && value == 43);
     assert(emulator.trace().size() == 3);
 }
 
 void test_x64_emulation_step_over_calls_and_preserves_user_breakpoints() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1075,30 +1075,30 @@ void test_x64_emulation_step_over_calls_and_preserves_user_breakpoints() {
     };
     std::copy(std::begin(code), std::end(code), image.bytes.begin() + 0x1000);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     auto result = emulator.step_over(32, 100'000);
-    assert(result.stop == gandon::EmulationStop::Paused && result.program_counter == image.entry_point + 5);
+    assert(result.stop == caliper::EmulationStop::Paused && result.program_counter == image.entry_point + 5);
     assert(!emulator.has_breakpoint(image.entry_point + 5)); // temporary return breakpoint was removed
     std::string error;
     std::uint64_t value{};
     assert(emulator.register_value("RAX", value, error) && value == 42);
     result = emulator.step_over(); // Non-call instructions still advance exactly one instruction.
-    assert(result.stop == gandon::EmulationStop::Paused && result.program_counter == image.entry_point + 10);
+    assert(result.stop == caliper::EmulationStop::Paused && result.program_counter == image.entry_point + 10);
     assert(emulator.register_value("RAX", value, error) && value == 17);
 
-    gandon::Emulator user_breakpoint_emulator(image);
+    caliper::Emulator user_breakpoint_emulator(image);
     assert(user_breakpoint_emulator.ready());
     user_breakpoint_emulator.add_breakpoint(image.entry_point + 5);
     result = user_breakpoint_emulator.step_over(32, 100'000);
-    assert(result.stop == gandon::EmulationStop::Breakpoint && result.program_counter == image.entry_point + 5);
+    assert(result.stop == caliper::EmulationStop::Breakpoint && result.program_counter == image.entry_point + 5);
     assert(user_breakpoint_emulator.has_breakpoint(image.entry_point + 5));
 }
 
 void test_x64_emulation_step_over_indirect_call() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1115,38 +1115,38 @@ void test_x64_emulation_step_over_indirect_call() {
     image.bytes[0x1022] = image.bytes[0x1023] = image.bytes[0x1024] = 0;
     image.bytes[0x1025] = 0xC3;
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
-    assert(emulator.step().stop == gandon::EmulationStop::Paused);
+    assert(emulator.step().stop == caliper::EmulationStop::Paused);
     const auto result = emulator.step_over(32, 100'000);
-    assert(result.stop == gandon::EmulationStop::Paused && result.program_counter == image.entry_point + 12);
+    assert(result.stop == caliper::EmulationStop::Paused && result.program_counter == image.entry_point + 12);
     assert(!emulator.has_breakpoint(image.entry_point + 12));
     std::uint64_t value{};
     std::string error;
     assert(emulator.register_value("RAX", value, error) && value == 42);
 
-    gandon::Emulator call_breakpoint_emulator(image);
+    caliper::Emulator call_breakpoint_emulator(image);
     assert(call_breakpoint_emulator.ready());
-    assert(call_breakpoint_emulator.step().stop == gandon::EmulationStop::Paused);
+    assert(call_breakpoint_emulator.step().stop == caliper::EmulationStop::Paused);
     call_breakpoint_emulator.add_breakpoint(image.entry_point + 10);
     auto breakpoint_result = call_breakpoint_emulator.step_over(32, 100'000);
-    assert(breakpoint_result.stop == gandon::EmulationStop::Breakpoint &&
+    assert(breakpoint_result.stop == caliper::EmulationStop::Breakpoint &&
            breakpoint_result.program_counter == image.entry_point + 10);
 
-    gandon::Emulator return_breakpoint_emulator(image);
+    caliper::Emulator return_breakpoint_emulator(image);
     assert(return_breakpoint_emulator.ready());
-    assert(return_breakpoint_emulator.step().stop == gandon::EmulationStop::Paused);
+    assert(return_breakpoint_emulator.step().stop == caliper::EmulationStop::Paused);
     return_breakpoint_emulator.add_breakpoint(image.entry_point + 12);
     breakpoint_result = return_breakpoint_emulator.step_over(32, 100'000);
-    assert(breakpoint_result.stop == gandon::EmulationStop::Breakpoint &&
+    assert(breakpoint_result.stop == caliper::EmulationStop::Breakpoint &&
            breakpoint_result.program_counter == image.entry_point + 12 &&
            return_breakpoint_emulator.has_breakpoint(image.entry_point + 12));
 }
 
 void test_x86_emulation_step_over_indirect_call() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X86;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X86;
     image.is_64_bit = false;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1160,20 +1160,20 @@ void test_x86_emulation_step_over_indirect_call() {
     image.bytes[0x1022] = image.bytes[0x1023] = image.bytes[0x1024] = 0;
     image.bytes[0x1025] = 0xC3;
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
-    assert(emulator.step().stop == gandon::EmulationStop::Paused);
+    assert(emulator.step().stop == caliper::EmulationStop::Paused);
     const auto result = emulator.step_over(32, 100'000);
-    assert(result.stop == gandon::EmulationStop::Paused && result.program_counter == image.entry_point + 7);
+    assert(result.stop == caliper::EmulationStop::Paused && result.program_counter == image.entry_point + 7);
     std::uint64_t value{};
     std::string error;
     assert(emulator.register_value("EAX", value, error) && value == 42);
 }
 
 void test_x64_emulation_step_over_rip_relative_indirect_call() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1188,19 +1188,19 @@ void test_x64_emulation_step_over_rip_relative_indirect_call() {
     image.bytes[0x1022] = image.bytes[0x1023] = image.bytes[0x1024] = 0;
     image.bytes[0x1025] = 0xC3;
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     const auto result = emulator.step_over(32, 100'000);
-    assert(result.stop == gandon::EmulationStop::Paused && result.program_counter == image.entry_point + 6);
+    assert(result.stop == caliper::EmulationStop::Paused && result.program_counter == image.entry_point + 6);
     std::uint64_t value{};
     std::string error;
     assert(emulator.register_value("RAX", value, error) && value == 42);
 }
 
 void test_x86_emulation_step_over_direct_call() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X86;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X86;
     image.is_64_bit = false;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1212,28 +1212,28 @@ void test_x86_emulation_step_over_direct_call() {
         0xB8, 0x2A, 0x00, 0x00, 0x00, 0xC3 // callee: mov eax, 42; ret
     };
     std::copy(std::begin(code), std::end(code), image.bytes.begin() + 0x1000);
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     const auto result = emulator.step_over(32, 100'000);
-    assert(result.stop == gandon::EmulationStop::Paused && result.program_counter == image.entry_point + 5);
+    assert(result.stop == caliper::EmulationStop::Paused && result.program_counter == image.entry_point + 5);
     std::uint64_t value{};
     std::string error;
     assert(emulator.register_value("EAX", value, error) && value == 42);
 
-    gandon::Emulator stepper(image);
+    caliper::Emulator stepper(image);
     assert(stepper.ready());
-    assert(stepper.step().stop == gandon::EmulationStop::Paused);
+    assert(stepper.step().stop == caliper::EmulationStop::Paused);
     assert(stepper.call_stack().size() == 1 && stepper.call_stack().back() == image.entry_point + 5);
     const auto step_out_result = stepper.step_out(32, 100'000);
-    assert(step_out_result.stop == gandon::EmulationStop::Paused &&
+    assert(step_out_result.stop == caliper::EmulationStop::Paused &&
            step_out_result.program_counter == image.entry_point + 5);
     assert(stepper.register_value("EAX", value, error) && value == 42);
 }
 
 void test_arm64_emulation_step_over_bl() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::ARM64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1241,22 +1241,22 @@ void test_arm64_emulation_step_over_bl() {
     image.sections.push_back({".text", 0x1000, 0x1000, 0x1000, 0x1000, 0x60000020});
     const std::uint32_t code[]{0x94000002, 0xD2800220, 0xD2800540, 0xD65F03C0}; // bl callee; mov x0,#17; callee: mov x0,#42; ret
     std::memcpy(image.bytes.data() + 0x1000, code, sizeof(code));
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     auto result = emulator.step_over(32, 100'000);
-    assert(result.stop == gandon::EmulationStop::Paused && result.program_counter == image.entry_point + 4);
+    assert(result.stop == caliper::EmulationStop::Paused && result.program_counter == image.entry_point + 4);
     std::uint64_t value{};
     std::string error;
     assert(emulator.register_value("X0", value, error) && value == 42);
     result = emulator.step_over();
-    assert(result.stop == gandon::EmulationStop::Paused && result.program_counter == image.entry_point + 8);
+    assert(result.stop == caliper::EmulationStop::Paused && result.program_counter == image.entry_point + 8);
     assert(emulator.register_value("X0", value, error) && value == 17);
 }
 
 void test_arm64_emulation_step_out_uses_tracked_return_address() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::ARM64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1264,26 +1264,26 @@ void test_arm64_emulation_step_out_uses_tracked_return_address() {
     image.sections.push_back({".text", 0x1000, 0x1000, 0x1000, 0x1000, 0x60000020});
     const std::uint32_t code[]{0x94000002, 0xD2800220, 0xD2800540, 0xD65F03C0}; // bl callee; caller MOV; callee MOV; ret
     std::memcpy(image.bytes.data() + 0x1000, code, sizeof(code));
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
-    assert(emulator.step().stop == gandon::EmulationStop::Paused); // enter callee
+    assert(emulator.step().stop == caliper::EmulationStop::Paused); // enter callee
     assert(emulator.call_stack().size() == 1 && emulator.call_stack().back() == image.entry_point + 4);
     const auto result = emulator.step_out(32, 100'000);
-    assert(result.stop == gandon::EmulationStop::Paused && result.program_counter == image.entry_point + 4);
+    assert(result.stop == caliper::EmulationStop::Paused && result.program_counter == image.entry_point + 4);
     assert(emulator.call_stack().empty());
     std::uint64_t value{};
     std::string error;
     assert(emulator.register_value("X0", value, error) && value == 42);
 
-    gandon::Emulator top_level(image);
+    caliper::Emulator top_level(image);
     assert(top_level.ready());
-    assert(top_level.step_out().stop == gandon::EmulationStop::Error);
+    assert(top_level.step_out().stop == caliper::EmulationStop::Error);
 }
 
 void test_arm64_emulation_tracks_calls_breakpoints_and_register_deltas() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::ARM64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1291,32 +1291,32 @@ void test_arm64_emulation_tracks_calls_breakpoints_and_register_deltas() {
     image.sections.push_back({".text", 0x1000, 0x100, 0x100, 0x100, 0x20000000});
     const std::uint32_t code[]{0x94000003, 0xD28000E1, 0xD65F03C0, 0xD2800540, 0xD65F03C0};
     std::memcpy(image.bytes.data() + 0x100, code, sizeof(code)); // bl callee; mov x1,#7; ret; callee: mov x0,#42; ret
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     std::string error;
     emulator.set_register_delta_capture(true);
     emulator.add_breakpoint(0x40100C);
     auto result = emulator.run(16, 100'000);
-    assert(result.stop == gandon::EmulationStop::Breakpoint);
+    assert(result.stop == caliper::EmulationStop::Breakpoint);
     assert(emulator.call_stack().size() == 1 && emulator.call_stack().back() == 0x401004);
     emulator.remove_breakpoint(0x40100C);
-    assert(emulator.step().stop == gandon::EmulationStop::Paused); // callee MOVZ
-    assert(emulator.step().stop == gandon::EmulationStop::Paused); // callee RET
+    assert(emulator.step().stop == caliper::EmulationStop::Paused); // callee MOVZ
+    assert(emulator.step().stop == caliper::EmulationStop::Paused); // callee RET
     assert(emulator.call_stack().empty());
     assert(emulator.set_register("LR", 0x7fff00000000ull, error)); // caller's top-level return sentinel
     result = emulator.run(16, 100'000);
-    assert(result.stop == gandon::EmulationStop::Returned);
+    assert(result.stop == caliper::EmulationStop::Returned);
     assert(emulator.call_stack().empty());
     std::uint64_t value{};
     assert(emulator.register_value("X0", value, error) && value == 42);
     assert(std::any_of(emulator.register_deltas().begin(), emulator.register_deltas().end(),
-        [](const gandon::EmulationRegisterDelta& delta) { return (delta.changed_mask & 1u) != 0; }));
+        [](const caliper::EmulationRegisterDelta& delta) { return (delta.changed_mask & 1u) != 0; }));
 }
 
 void test_pe_arm64_emulation_resolves_and_safely_stubs_imports() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::ARM64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1362,11 +1362,11 @@ void test_pe_arm64_emulation_resolves_and_safely_stubs_imports() {
     put16(image.bytes, 0x2300, 0);
     std::copy(function.begin(), function.end(), image.bytes.begin() + 0x2302);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     emulator.add_breakpoint(0x401008);
     const auto result = emulator.run(20, 100'000);
-    assert(result.stop == gandon::EmulationStop::Breakpoint);
+    assert(result.stop == caliper::EmulationStop::Breakpoint);
     std::uint64_t return_value = 1;
     std::string error;
     assert(emulator.register_value("X0", return_value, error) && return_value == 0);
@@ -1379,12 +1379,12 @@ void test_pe_arm64_emulation_resolves_and_safely_stubs_imports() {
     const std::string strlen_name = "strlen", sample = "arm64";
     std::copy(strlen_name.begin(), strlen_name.end(), strlen_image.bytes.begin() + 0x2302);
     std::copy(sample.begin(), sample.end(), strlen_image.bytes.begin() + 0x2400);
-    gandon::Emulator strlen_emulator(strlen_image);
+    caliper::Emulator strlen_emulator(strlen_image);
     assert(strlen_emulator.ready());
     assert(strlen_emulator.set_register("X0", 0x402400, error));
     strlen_emulator.add_breakpoint(0x401008);
     const auto strlen_result = strlen_emulator.run(20, 100'000);
-    assert(strlen_result.stop == gandon::EmulationStop::Breakpoint);
+    assert(strlen_result.stop == caliper::EmulationStop::Breakpoint);
     std::uint64_t length{};
     assert(strlen_emulator.register_value("X0", length, error) && length == sample.size());
     assert(std::any_of(strlen_emulator.trace().begin(), strlen_emulator.trace().end(), [](const auto& item) {
@@ -1393,9 +1393,9 @@ void test_pe_arm64_emulation_resolves_and_safely_stubs_imports() {
 }
 
 void test_elf_arm64_emulation_resolves_got_import_stubs() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::ARM64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1409,13 +1409,13 @@ void test_elf_arm64_emulation_resolves_got_import_stubs() {
     const std::string sample = "hello";
     std::copy(sample.begin(), sample.end(), image.bytes.begin() + 0x2100);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     std::string error;
     assert(emulator.set_register("X19", 0x402100, error));
     emulator.add_breakpoint(0x401014);
     auto result = emulator.run(32, 100'000);
-    assert(result.stop == gandon::EmulationStop::Breakpoint);
+    assert(result.stop == caliper::EmulationStop::Breakpoint);
     std::uint64_t length{};
     assert(emulator.register_value("X0", length, error) && length == sample.size());
     assert(std::any_of(emulator.trace().begin(), emulator.trace().end(), [](const auto& item) {
@@ -1423,17 +1423,17 @@ void test_elf_arm64_emulation_resolves_got_import_stubs() {
     }));
     emulator.remove_breakpoint(0x401014);
     result = emulator.run(8, 100'000);
-    assert(result.stop == gandon::EmulationStop::Returned);
+    assert(result.stop == caliper::EmulationStop::Returned);
 
     const auto verify_search = [&](const std::string& name, std::uint64_t expected_offset) {
         auto search_image = image;
         search_image.imports.front().name = name;
-        gandon::Emulator search_emulator(search_image);
+        caliper::Emulator search_emulator(search_image);
         assert(search_emulator.ready());
         assert(search_emulator.set_register("X19", 0x402100, error));
         assert(search_emulator.set_register("X1", 'l', error));
         const auto search_result = search_emulator.run(32, 100'000);
-        assert(search_result.stop == gandon::EmulationStop::Returned);
+        assert(search_result.stop == caliper::EmulationStop::Returned);
         std::uint64_t found{};
         assert(search_emulator.register_value("X0", found, error) && found == 0x402100 + expected_offset);
         assert(std::any_of(search_emulator.trace().begin(), search_emulator.trace().end(), [&](const auto& item) {
@@ -1448,12 +1448,12 @@ void test_elf_arm64_emulation_resolves_got_import_stubs() {
         auto string_image = image;
         string_image.imports.front().name = name;
         std::copy(second_argument.begin(), second_argument.end(), string_image.bytes.begin() + 0x2200);
-        gandon::Emulator string_emulator(string_image);
+        caliper::Emulator string_emulator(string_image);
         assert(string_emulator.ready());
         assert(string_emulator.set_register("X19", 0x402100, error));
         assert(string_emulator.set_register("X1", 0x402200, error));
         const auto string_result = string_emulator.run(32, 100'000);
-        assert(string_result.stop == gandon::EmulationStop::Returned);
+        assert(string_result.stop == caliper::EmulationStop::Returned);
         std::uint64_t value{};
         assert(string_emulator.register_value("X0", value, error) && value == expected);
         assert(std::any_of(string_emulator.trace().begin(), string_emulator.trace().end(), [&](const auto& item) {
@@ -1468,13 +1468,13 @@ void test_elf_arm64_emulation_resolves_got_import_stubs() {
         auto memory_image = image;
         memory_image.imports.front().name = "memchr";
         memory_image.bytes[0x2102] = 0; // Search must treat NUL as ordinary binary data.
-        gandon::Emulator memory_emulator(memory_image);
+        caliper::Emulator memory_emulator(memory_image);
         assert(memory_emulator.ready());
         assert(memory_emulator.set_register("X19", 0x402100, error));
         assert(memory_emulator.set_register("X1", byte, error));
         assert(memory_emulator.set_register("X2", count, error));
         const auto memory_result = memory_emulator.run(32, 100'000);
-        assert(memory_result.stop == gandon::EmulationStop::Returned);
+        assert(memory_result.stop == caliper::EmulationStop::Returned);
         std::uint64_t value{};
         assert(memory_emulator.register_value("X0", value, error) && value == expected);
         assert(std::any_of(memory_emulator.trace().begin(), memory_emulator.trace().end(), [](const auto& item) {
@@ -1486,9 +1486,9 @@ void test_elf_arm64_emulation_resolves_got_import_stubs() {
 }
 
 void test_elf_x64_emulation_uses_sysv_import_abi() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1502,12 +1502,12 @@ void test_elf_x64_emulation_uses_sysv_import_abi() {
     const std::string sample = "sysv";
     std::copy(sample.begin(), sample.end(), image.bytes.begin() + 0x2100);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     std::string error;
     assert(emulator.set_register("RDI", 0x402100, error));
     const auto result = emulator.run(16, 100'000);
-    assert(result.stop == gandon::EmulationStop::Returned);
+    assert(result.stop == caliper::EmulationStop::Returned);
     std::uint64_t length{};
     assert(emulator.register_value("RAX", length, error) && length == sample.size());
     assert(std::any_of(emulator.trace().begin(), emulator.trace().end(), [](const auto& item) {
@@ -1517,9 +1517,9 @@ void test_elf_x64_emulation_uses_sysv_import_abi() {
 
 void test_elf_x64_emulation_models_strchr_family() {
     const auto run_search = [](const std::string& imported_name, std::uint64_t expected_offset) {
-        gandon::BinaryImage image;
-        image.format = gandon::BinaryFormat::ELF;
-        image.architecture = gandon::MachineArchitecture::X64;
+        caliper::BinaryImage image;
+        image.format = caliper::BinaryFormat::ELF;
+        image.architecture = caliper::MachineArchitecture::X64;
         image.is_64_bit = true;
         image.image_base = 0x400000;
         image.entry_point = 0x401000;
@@ -1532,13 +1532,13 @@ void test_elf_x64_emulation_models_strchr_family() {
         const std::string sample = "banana";
         std::copy(sample.begin(), sample.end(), image.bytes.begin() + 0x2100);
 
-        gandon::Emulator emulator(image);
+        caliper::Emulator emulator(image);
         assert(emulator.ready());
         std::string error;
         assert(emulator.set_register("RDI", 0x402100, error));
         assert(emulator.set_register("RSI", 'a', error));
         const auto result = emulator.run(16, 100'000);
-        assert(result.stop == gandon::EmulationStop::Returned);
+        assert(result.stop == caliper::EmulationStop::Returned);
         std::uint64_t value{};
         assert(emulator.register_value("RAX", value, error) && value == 0x402100 + expected_offset);
         assert(std::any_of(emulator.trace().begin(), emulator.trace().end(), [&](const auto& item) {
@@ -1551,9 +1551,9 @@ void test_elf_x64_emulation_models_strchr_family() {
 
 void test_elf_x64_emulation_models_memchr() {
     const auto run_search = [](std::uint64_t needle, std::uint64_t count, std::uint64_t expected) {
-        gandon::BinaryImage image;
-        image.format = gandon::BinaryFormat::ELF;
-        image.architecture = gandon::MachineArchitecture::X64;
+        caliper::BinaryImage image;
+        image.format = caliper::BinaryFormat::ELF;
+        image.architecture = caliper::MachineArchitecture::X64;
         image.is_64_bit = true;
         image.image_base = 0x400000;
         image.entry_point = 0x401000;
@@ -1566,14 +1566,14 @@ void test_elf_x64_emulation_models_memchr() {
         const std::uint8_t sample[]{'a', 0, 'b', 'a'};
         std::copy(std::begin(sample), std::end(sample), image.bytes.begin() + 0x2100);
 
-        gandon::Emulator emulator(image);
+        caliper::Emulator emulator(image);
         assert(emulator.ready());
         std::string error;
         assert(emulator.set_register("RDI", 0x402100, error));
         assert(emulator.set_register("RSI", needle, error));
         assert(emulator.set_register("RDX", count, error));
         const auto result = emulator.run(16, 100'000);
-        assert(result.stop == gandon::EmulationStop::Returned);
+        assert(result.stop == caliper::EmulationStop::Returned);
         std::uint64_t value{};
         assert(emulator.register_value("RAX", value, error) && value == expected);
         assert(std::any_of(emulator.trace().begin(), emulator.trace().end(), [](const auto& item) {
@@ -1589,9 +1589,9 @@ void test_elf_x64_emulation_models_memchr() {
 void test_elf_x64_emulation_models_strstr() {
     const auto run_search = [](const std::string& needle, std::uint64_t expected,
                                std::uint32_t expected_haystack_reads) {
-        gandon::BinaryImage image;
-        image.format = gandon::BinaryFormat::ELF;
-        image.architecture = gandon::MachineArchitecture::X64;
+        caliper::BinaryImage image;
+        image.format = caliper::BinaryFormat::ELF;
+        image.architecture = caliper::MachineArchitecture::X64;
         image.is_64_bit = true;
         image.image_base = 0x400000;
         image.entry_point = 0x401000;
@@ -1605,13 +1605,13 @@ void test_elf_x64_emulation_models_strstr() {
         std::copy(haystack.begin(), haystack.end(), image.bytes.begin() + 0x2100);
         std::copy(needle.begin(), needle.end(), image.bytes.begin() + 0x2200);
 
-        gandon::Emulator emulator(image);
+        caliper::Emulator emulator(image);
         assert(emulator.ready());
         std::string error;
         assert(emulator.set_register("RDI", 0x402100, error));
         assert(emulator.set_register("RSI", 0x402200, error));
         const auto result = emulator.run(16, 100'000);
-        assert(result.stop == gandon::EmulationStop::Returned);
+        assert(result.stop == caliper::EmulationStop::Returned);
         std::uint64_t value{};
         assert(emulator.register_value("RAX", value, error) && value == expected);
         assert(std::any_of(emulator.trace().begin(), emulator.trace().end(), [](const auto& item) {
@@ -1632,9 +1632,9 @@ void test_elf_x64_emulation_models_strspn_family() {
     const auto run_span = [](const std::string& function, const std::string& input,
                              const std::string& set, std::uint64_t expected,
                              std::uint32_t expected_input_reads) {
-        gandon::BinaryImage image;
-        image.format = gandon::BinaryFormat::ELF;
-        image.architecture = gandon::MachineArchitecture::X64;
+        caliper::BinaryImage image;
+        image.format = caliper::BinaryFormat::ELF;
+        image.architecture = caliper::MachineArchitecture::X64;
         image.is_64_bit = true;
         image.image_base = 0x400000;
         image.entry_point = 0x401000;
@@ -1647,12 +1647,12 @@ void test_elf_x64_emulation_models_strspn_family() {
         std::copy(input.begin(), input.end(), image.bytes.begin() + 0x2100);
         std::copy(set.begin(), set.end(), image.bytes.begin() + 0x2200);
 
-        gandon::Emulator emulator(image);
+        caliper::Emulator emulator(image);
         assert(emulator.ready());
         std::string error;
         assert(emulator.set_register("RDI", 0x402100, error));
         assert(emulator.set_register("RSI", 0x402200, error));
-        assert(emulator.run(16, 100'000).stop == gandon::EmulationStop::Returned);
+        assert(emulator.run(16, 100'000).stop == caliper::EmulationStop::Returned);
         std::uint64_t value{};
         assert(emulator.register_value("RAX", value, error) && value == expected);
         assert(std::any_of(emulator.trace().begin(), emulator.trace().end(), [&](const auto& item) {
@@ -1670,9 +1670,9 @@ void test_elf_x64_emulation_models_strspn_family() {
 
 void test_elf_x64_emulation_handles_virtual_linux_io_and_exit() {
     const auto make_image = [] {
-        gandon::BinaryImage image;
-        image.format = gandon::BinaryFormat::ELF;
-        image.architecture = gandon::MachineArchitecture::X64;
+        caliper::BinaryImage image;
+        image.format = caliper::BinaryFormat::ELF;
+        image.architecture = caliper::MachineArchitecture::X64;
         image.is_64_bit = true;
         image.image_base = 0x400000;
         image.entry_point = 0x401000;
@@ -1700,13 +1700,13 @@ void test_elf_x64_emulation_handles_virtual_linux_io_and_exit() {
     write_code.insert(write_code.end(), {0x0F, 0x05});
     std::copy(write_code.begin(), write_code.end(), write_image.bytes.begin() + 0x1000);
     std::copy_n("hello", 5, write_image.bytes.begin() + 0x2100);
-    gandon::Emulator writer(write_image);
+    caliper::Emulator writer(write_image);
     assert(writer.ready());
     const auto write_result = writer.run(64, 100'000);
-    assert(write_result.stop == gandon::EmulationStop::Exited);
+    assert(write_result.stop == caliper::EmulationStop::Exited);
     assert(writer.exit_code() == 7);
     assert(writer.standard_output() == "hello" && writer.standard_error().empty());
-    assert(writer.run(64, 100'000).stop == gandon::EmulationStop::Exited); // Exit is terminal.
+    assert(writer.run(64, 100'000).stop == caliper::EmulationStop::Exited); // Exit is terminal.
     assert(std::any_of(writer.trace().begin(), writer.trace().end(), [](const auto& entry) {
         return entry.annotation == "Linux x86-64 syscall write";
     }));
@@ -1722,11 +1722,11 @@ void test_elf_x64_emulation_handles_virtual_linux_io_and_exit() {
     emit_mov_imm32(read_code, 0xBF, 0);
     read_code.insert(read_code.end(), {0x0F, 0x05});
     std::copy(read_code.begin(), read_code.end(), read_image.bytes.begin() + 0x1000);
-    gandon::Emulator reader(read_image);
+    caliper::Emulator reader(read_image);
     assert(reader.ready());
     reader.set_standard_input("xyz");
     const auto read_result = reader.run(64, 100'000);
-    assert(read_result.stop == gandon::EmulationStop::Exited && reader.exit_code() == 0);
+    assert(read_result.stop == caliper::EmulationStop::Exited && reader.exit_code() == 0);
     std::array<char, 4> input{};
     assert(reader.read_memory(0x402200, input.data(), input.size(), error));
     assert(std::string(input.data(), 3) == "xyz" && input[3] == 0);
@@ -1734,9 +1734,9 @@ void test_elf_x64_emulation_handles_virtual_linux_io_and_exit() {
 }
 
 void test_elf_x64_emulation_handles_readv_and_writev() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1773,11 +1773,11 @@ void test_elf_x64_emulation_handles_readv_and_writev() {
     code.insert(code.end(), {0x0F, 0x05});
     std::copy(code.begin(), code.end(), image.bytes.begin() + 0x1000);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     emulator.set_standard_input("abcdef");
     const auto result = emulator.run(64, 100'000);
-    assert(result.stop == gandon::EmulationStop::Exited);
+    assert(result.stop == caliper::EmulationStop::Exited);
     assert(emulator.standard_output() == "hello" && emulator.standard_error().empty());
     std::string error;
     std::array<char, 2> first{}; std::array<char, 4> second{};
@@ -1791,9 +1791,9 @@ void test_elf_x64_emulation_handles_readv_and_writev() {
 
 void test_elf_arm64_emulation_handles_virtual_linux_io_and_exit() {
     const auto make_image = [] {
-        gandon::BinaryImage image;
-        image.format = gandon::BinaryFormat::ELF;
-        image.architecture = gandon::MachineArchitecture::ARM64;
+        caliper::BinaryImage image;
+        image.format = caliper::BinaryFormat::ELF;
+        image.architecture = caliper::MachineArchitecture::ARM64;
         image.is_64_bit = true;
         image.image_base = 0;
         image.entry_point = 0x1000;
@@ -1816,10 +1816,10 @@ void test_elf_arm64_emulation_handles_virtual_linux_io_and_exit() {
     movz(write_code, 8, 93); movz(write_code, 0, 7); svc(write_code);
     std::copy(write_code.begin(), write_code.end(), write_image.bytes.begin() + 0x1000);
     std::copy_n("hello", 5, write_image.bytes.begin() + 0x2100);
-    gandon::Emulator writer(write_image);
+    caliper::Emulator writer(write_image);
     assert(writer.ready());
     const auto write_result = writer.run(64, 100'000);
-    assert(write_result.stop == gandon::EmulationStop::Exited && writer.exit_code() == 7);
+    assert(write_result.stop == caliper::EmulationStop::Exited && writer.exit_code() == 7);
     assert(writer.standard_output() == "hello" && writer.standard_error().empty());
     assert(std::any_of(writer.trace().begin(), writer.trace().end(), [](const auto& entry) {
         return entry.annotation == "Linux ARM64 syscall write";
@@ -1830,11 +1830,11 @@ void test_elf_arm64_emulation_handles_virtual_linux_io_and_exit() {
     movz(read_code, 8, 63); movz(read_code, 0, 0); movz(read_code, 1, 0x2200); movz(read_code, 2, 4); svc(read_code);
     movz(read_code, 8, 93); movz(read_code, 0, 0); svc(read_code);
     std::copy(read_code.begin(), read_code.end(), read_image.bytes.begin() + 0x1000);
-    gandon::Emulator reader(read_image);
+    caliper::Emulator reader(read_image);
     assert(reader.ready());
     reader.set_standard_input("xyz");
     const auto read_result = reader.run(64, 100'000);
-    assert(read_result.stop == gandon::EmulationStop::Exited && reader.exit_code() == 0);
+    assert(read_result.stop == caliper::EmulationStop::Exited && reader.exit_code() == 0);
     std::array<char, 4> input{};
     std::string error;
     assert(reader.read_memory(0x2200, input.data(), input.size(), error));
@@ -1856,10 +1856,10 @@ void test_elf_arm64_emulation_handles_virtual_linux_io_and_exit() {
     movz(mapped_code, 1, 0x1000); movz(mapped_code, 8, 215); svc(mapped_code);
     movz(mapped_code, 8, 93); movz(mapped_code, 0, 0); svc(mapped_code);
     std::copy(mapped_code.begin(), mapped_code.end(), mapped_image.bytes.begin() + 0x1000);
-    gandon::Emulator mapper(mapped_image);
+    caliper::Emulator mapper(mapped_image);
     assert(mapper.ready());
     const auto mapped_result = mapper.run(128, 100'000);
-    assert(mapped_result.stop == gandon::EmulationStop::Exited && mapper.exit_code() == 0);
+    assert(mapped_result.stop == caliper::EmulationStop::Exited && mapper.exit_code() == 0);
     assert(mapper.standard_output() == "O");
     assert(std::any_of(mapper.trace().begin(), mapper.trace().end(), [](const auto& entry) {
         return entry.annotation == "Linux ARM64 syscall mmap";
@@ -1873,9 +1873,9 @@ void test_elf_arm64_emulation_handles_virtual_linux_io_and_exit() {
 }
 
 void test_elf_x86_emulation_handles_int80_mmap2_write_and_exit() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X86;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X86;
     image.is_64_bit = false;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1921,10 +1921,10 @@ void test_elf_x86_emulation_handles_int80_mmap2_write_and_exit() {
     int80();
     std::copy(code.begin(), code.end(), image.bytes.begin() + 0x1000);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     const auto result = emulator.run(128, 100'000);
-    assert(result.stop == gandon::EmulationStop::Exited && emulator.exit_code() == 0);
+    assert(result.stop == caliper::EmulationStop::Exited && emulator.exit_code() == 0);
     assert(emulator.standard_output() == "I");
     struct Time32 { std::int32_t first; std::int32_t second; } timeval{}, timespec{};
     std::string error;
@@ -1944,9 +1944,9 @@ void test_elf_x86_emulation_handles_int80_mmap2_write_and_exit() {
 }
 
 void test_elf_x86_emulation_returns_efault_for_invalid_write_pointer() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X86;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X86;
     image.is_64_bit = false;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -1971,17 +1971,17 @@ void test_elf_x86_emulation_returns_efault_for_invalid_write_pointer() {
     code.insert(code.end(), {0xCD, 0x80});
     std::copy(code.begin(), code.end(), image.bytes.begin() + 0x1000);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     const auto result = emulator.run(64, 100'000);
-    assert(result.stop == gandon::EmulationStop::Exited && emulator.exit_code() == 0);
+    assert(result.stop == caliper::EmulationStop::Exited && emulator.exit_code() == 0);
     assert(emulator.standard_output().empty());
 }
 
 void test_elf_x86_emulation_models_getrandom_and_brk() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X86;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X86;
     image.is_64_bit = false;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -2013,13 +2013,13 @@ void test_elf_x86_emulation_models_getrandom_and_brk() {
     mov_imm32(0xB8, 1); mov_imm32(0xBB, 0); int80();
     std::copy(code.begin(), code.end(), image.bytes.begin() + 0x1000);
 
-    gandon::Emulator first(image);
-    gandon::Emulator second(image);
+    caliper::Emulator first(image);
+    caliper::Emulator second(image);
     assert(first.ready() && second.ready());
     const auto first_result = first.run(128, 100'000);
     const auto second_result = second.run(128, 100'000);
-    assert(first_result.stop == gandon::EmulationStop::Exited && first.exit_code() == 0);
-    assert(second_result.stop == gandon::EmulationStop::Exited && second.exit_code() == 0);
+    assert(first_result.stop == caliper::EmulationStop::Exited && first.exit_code() == 0);
+    assert(second_result.stop == caliper::EmulationStop::Exited && second.exit_code() == 0);
     assert(first.standard_output().size() == 5 && first.standard_output().back() == 'B');
     assert(first.standard_output() == second.standard_output());
     assert(std::any_of(first.trace().begin(), first.trace().end(), [](const auto& entry) {
@@ -2031,9 +2031,9 @@ void test_elf_x86_emulation_models_getrandom_and_brk() {
 }
 
 void test_elf_x64_emulation_maps_anonymous_guest_memory() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -2064,10 +2064,10 @@ void test_elf_x64_emulation_maps_anonymous_guest_memory() {
     imm32(0xBE, 0x1000); imm32(0xB8, 11); code.insert(code.end(), {0x0F, 0x05}); // munmap
     imm32(0xB8, 60); imm32(0xBF, 0); code.insert(code.end(), {0x0F, 0x05});
     std::copy(code.begin(), code.end(), image.bytes.begin() + 0x1000);
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     const auto result = emulator.run(128, 100'000);
-    assert(result.stop == gandon::EmulationStop::Exited && emulator.exit_code() == 0);
+    assert(result.stop == caliper::EmulationStop::Exited && emulator.exit_code() == 0);
     assert(emulator.standard_output() == "O");
     assert(std::any_of(emulator.trace().begin(), emulator.trace().end(), [](const auto& entry) {
         return entry.annotation == "Linux x86-64 syscall mmap";
@@ -2081,9 +2081,9 @@ void test_elf_x64_emulation_maps_anonymous_guest_memory() {
 }
 
 void test_elf_x64_emulation_grows_and_shrinks_brk() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -2110,10 +2110,10 @@ void test_elf_x64_emulation_grows_and_shrinks_brk() {
     imm32(0xB8, 12); code.insert(code.end(), {0x0F, 0x05}); // shrink brk back to base
     imm32(0xB8, 60); imm32(0xBF, 0); code.insert(code.end(), {0x0F, 0x05}); // exit
     std::copy(code.begin(), code.end(), image.bytes.begin() + 0x1000);
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     const auto result = emulator.run(128, 100'000);
-    assert(result.stop == gandon::EmulationStop::Exited && emulator.exit_code() == 0);
+    assert(result.stop == caliper::EmulationStop::Exited && emulator.exit_code() == 0);
     assert(emulator.standard_output() == "B");
     assert(std::any_of(emulator.trace().begin(), emulator.trace().end(), [](const auto& entry) {
         return entry.annotation == "Linux x86-64 syscall brk";
@@ -2121,9 +2121,9 @@ void test_elf_x64_emulation_grows_and_shrinks_brk() {
 }
 
 void test_elf_x64_emulation_enforces_mprotect_permissions() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -2145,17 +2145,17 @@ void test_elf_x64_emulation_enforces_mprotect_permissions() {
     code.insert(code.end(), {0xC6, 0x03, 'X'}); // write through RBX must fault after PROT_READ
     imm32(0xB8, 60); imm32(0xBF, 0); code.insert(code.end(), {0x0F, 0x05});
     std::copy(code.begin(), code.end(), image.bytes.begin() + 0x1000);
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     const auto result = emulator.run(128, 100'000);
-    assert(result.stop == gandon::EmulationStop::MemoryFault);
+    assert(result.stop == caliper::EmulationStop::MemoryFault);
     assert(result.program_counter != 0);
 }
 
 void test_elf_x64_emulation_models_arch_prctl_fs_base() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -2174,10 +2174,10 @@ void test_elf_x64_emulation_models_arch_prctl_fs_base() {
     code.insert(code.end(), {0x0F, 0x05});
     imm32(0xB8, 60); imm32(0xBF, 0); code.insert(code.end(), {0x0F, 0x05});
     std::copy(code.begin(), code.end(), image.bytes.begin() + 0x1000);
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     const auto result = emulator.run(64, 100'000);
-    assert(result.stop == gandon::EmulationStop::Exited && emulator.exit_code() == 0);
+    assert(result.stop == caliper::EmulationStop::Exited && emulator.exit_code() == 0);
     std::uint64_t fs_base{};
     std::string error;
     assert(emulator.read_memory(0x402200, &fs_base, sizeof(fs_base), error));
@@ -2188,18 +2188,18 @@ void test_elf_x64_emulation_models_arch_prctl_fs_base() {
 }
 
 void test_elf_virtual_getrandom_is_deterministic_on_x64_and_arm64() {
-    const auto run = [](gandon::MachineArchitecture architecture) {
-        gandon::BinaryImage image;
-        image.format = gandon::BinaryFormat::ELF;
+    const auto run = [](caliper::MachineArchitecture architecture) {
+        caliper::BinaryImage image;
+        image.format = caliper::BinaryFormat::ELF;
         image.architecture = architecture;
         image.is_64_bit = true;
-        image.image_base = architecture == gandon::MachineArchitecture::ARM64 ? 0 : 0x400000;
+        image.image_base = architecture == caliper::MachineArchitecture::ARM64 ? 0 : 0x400000;
         image.entry_point = image.image_base + 0x1000;
         image.bytes.resize(0x3000, 0);
         image.sections.push_back({".text", 0x1000, 0x1000, 0x1000, 0x1000, 0x60000020});
         image.sections.push_back({".data", 0x2000, 0x1000, 0x2000, 0x1000, 0xC0000040});
         std::vector<std::uint8_t> code;
-        if (architecture == gandon::MachineArchitecture::X64) {
+        if (architecture == caliper::MachineArchitecture::X64) {
             const auto imm32 = [&](std::uint8_t opcode, std::uint32_t value) {
                 code.push_back(opcode);
                 for (unsigned shift = 0; shift < 32; shift += 8)
@@ -2219,34 +2219,34 @@ void test_elf_virtual_getrandom_is_deterministic_on_x64_and_arm64() {
             movz(8, 93); movz(0, 0); svc();
         }
         std::copy(code.begin(), code.end(), image.bytes.begin() + 0x1000);
-        gandon::Emulator emulator(image);
+        caliper::Emulator emulator(image);
         assert(emulator.ready());
         const auto result = emulator.run(64, 100'000);
-        assert(result.stop == gandon::EmulationStop::Exited && emulator.exit_code() == 0);
+        assert(result.stop == caliper::EmulationStop::Exited && emulator.exit_code() == 0);
         std::array<std::uint8_t, 32> bytes{};
         std::string error;
-        const auto address = architecture == gandon::MachineArchitecture::ARM64 ? 0x2100 : 0x402100;
+        const auto address = architecture == caliper::MachineArchitecture::ARM64 ? 0x2100 : 0x402100;
         assert(emulator.read_memory(address, bytes.data(), bytes.size(), error));
         assert(std::any_of(bytes.begin(), bytes.end(), [](auto byte) { return byte != 0; }));
         return bytes;
     };
-    assert(run(gandon::MachineArchitecture::X64) == run(gandon::MachineArchitecture::X64));
-    assert(run(gandon::MachineArchitecture::ARM64) == run(gandon::MachineArchitecture::ARM64));
+    assert(run(caliper::MachineArchitecture::X64) == run(caliper::MachineArchitecture::X64));
+    assert(run(caliper::MachineArchitecture::ARM64) == run(caliper::MachineArchitecture::ARM64));
 }
 
 void test_elf_virtual_process_ids_and_clock_on_x64_and_arm64() {
-    const auto run = [](gandon::MachineArchitecture architecture) {
-        gandon::BinaryImage image;
-        image.format = gandon::BinaryFormat::ELF;
+    const auto run = [](caliper::MachineArchitecture architecture) {
+        caliper::BinaryImage image;
+        image.format = caliper::BinaryFormat::ELF;
         image.architecture = architecture;
         image.is_64_bit = true;
-        image.image_base = architecture == gandon::MachineArchitecture::ARM64 ? 0 : 0x400000;
+        image.image_base = architecture == caliper::MachineArchitecture::ARM64 ? 0 : 0x400000;
         image.entry_point = image.image_base + 0x1000;
         image.bytes.resize(0x3000, 0);
         image.sections.push_back({".text", 0x1000, 0x1000, 0x1000, 0x1000, 0x60000020});
         image.sections.push_back({".data", 0x2000, 0x1000, 0x2000, 0x1000, 0xC0000040});
         std::vector<std::uint8_t> code;
-        if (architecture == gandon::MachineArchitecture::X64) {
+        if (architecture == caliper::MachineArchitecture::X64) {
             const auto imm32 = [&](std::uint8_t opcode, std::uint32_t value) {
                 code.push_back(opcode);
                 for (unsigned shift = 0; shift < 32; shift += 8)
@@ -2274,25 +2274,25 @@ void test_elf_virtual_process_ids_and_clock_on_x64_and_arm64() {
             movz(8, 93); movz(0, 0); svc();
         }
         std::copy(code.begin(), code.end(), image.bytes.begin() + 0x1000);
-        gandon::Emulator emulator(image);
+        caliper::Emulator emulator(image);
         assert(emulator.ready());
         const auto result = emulator.run(64, 100'000);
-        assert(result.stop == gandon::EmulationStop::Exited && emulator.exit_code() == 0);
+        assert(result.stop == caliper::EmulationStop::Exited && emulator.exit_code() == 0);
         std::array<std::uint64_t, 4> values{};
         std::string error;
-        const auto address = architecture == gandon::MachineArchitecture::ARM64 ? 0x2100 : 0x402100;
+        const auto address = architecture == caliper::MachineArchitecture::ARM64 ? 0x2100 : 0x402100;
         assert(emulator.read_memory(address, values.data(), sizeof(values), error));
         assert(values[0] == 1 && values[1] == 1);
         assert(values[2] == 10 && values[3] == 0);
     };
-    run(gandon::MachineArchitecture::X64);
-    run(gandon::MachineArchitecture::ARM64);
+    run(caliper::MachineArchitecture::X64);
+    run(caliper::MachineArchitecture::ARM64);
 }
 
 void test_elf_x64_emulation_models_strcat() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -2306,13 +2306,13 @@ void test_elf_x64_emulation_models_strcat() {
     std::copy(destination.begin(), destination.end(), image.bytes.begin() + 0x2100);
     std::copy(source.begin(), source.end(), image.bytes.begin() + 0x2200);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     std::string error;
     assert(emulator.set_register("RDI", 0x402100, error));
     assert(emulator.set_register("RSI", 0x402200, error));
     const auto result = emulator.run(16, 100'000);
-    assert(result.stop == gandon::EmulationStop::Returned);
+    assert(result.stop == caliper::EmulationStop::Returned);
     std::array<char, 16> combined{};
     assert(emulator.read_memory(0x402100, combined.data(), combined.size(), error));
     assert(std::string(combined.data()) == "hi there");
@@ -2321,22 +2321,22 @@ void test_elf_x64_emulation_models_strcat() {
 
     auto bounded_image = image;
     bounded_image.imports.front().name = "strncat";
-    gandon::Emulator bounded_emulator(bounded_image);
+    caliper::Emulator bounded_emulator(bounded_image);
     assert(bounded_emulator.ready());
     assert(bounded_emulator.set_register("RDI", 0x402100, error));
     assert(bounded_emulator.set_register("RSI", 0x402200, error));
     assert(bounded_emulator.set_register("RDX", 3, error));
     const auto bounded_result = bounded_emulator.run(16, 100'000);
-    assert(bounded_result.stop == gandon::EmulationStop::Returned);
+    assert(bounded_result.stop == caliper::EmulationStop::Returned);
     combined.fill(0);
     assert(bounded_emulator.read_memory(0x402100, combined.data(), combined.size(), error));
     assert(std::string(combined.data()) == "hi th");
 }
 
 void test_arm64_emulation_memory_access_and_watchpoints() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::ARM64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::ARM64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -2345,7 +2345,7 @@ void test_arm64_emulation_memory_access_and_watchpoints() {
     image.sections.push_back({".data", 0x2000, 0x1000, 0x2000, 0x1000, 0xC0000040});
     const std::uint32_t code[]{0xF9000020, 0xF9400022, 0xD65F03C0}; // str x0,[x1]; ldr x2,[x1]; ret
     std::memcpy(image.bytes.data() + 0x1000, code, sizeof(code));
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     std::string error;
     constexpr std::uint64_t expected = 0x1122334455667788ull;
@@ -2353,7 +2353,7 @@ void test_arm64_emulation_memory_access_and_watchpoints() {
     assert(emulator.set_register("X1", 0x402000, error));
     assert(emulator.add_watchpoint(0x402000, sizeof(expected), false, true));
     auto result = emulator.run(10, 100'000);
-    assert(result.stop == gandon::EmulationStop::Watchpoint && result.error.find("write watchpoint") != std::string::npos);
+    assert(result.stop == caliper::EmulationStop::Watchpoint && result.error.find("write watchpoint") != std::string::npos);
     std::uint64_t observed{};
     assert(emulator.read_memory(0x402000, &observed, sizeof(observed), error) && observed == expected);
     assert(!emulator.memory_accesses().empty() && emulator.memory_accesses().back().write);
@@ -2364,7 +2364,7 @@ void test_arm64_emulation_memory_access_and_watchpoints() {
     emulator.clear_watchpoints();
     assert(emulator.add_watchpoint(0x402000, sizeof(expected), true, false));
     result = emulator.run(10, 100'000);
-    assert(result.stop == gandon::EmulationStop::Watchpoint && result.error.find("read watchpoint") != std::string::npos);
+    assert(result.stop == caliper::EmulationStop::Watchpoint && result.error.find("read watchpoint") != std::string::npos);
     assert(emulator.register_value("X2", observed, error) && observed == expected);
     assert(!emulator.memory_accesses().back().write);
     assert(std::any_of(emulator.memory_accesses().begin(), emulator.memory_accesses().end(), [](const auto& access) {
@@ -2373,13 +2373,13 @@ void test_arm64_emulation_memory_access_and_watchpoints() {
 
     emulator.clear_watchpoints();
     result = emulator.run(10, 100'000);
-    assert(result.stop == gandon::EmulationStop::Returned);
+    assert(result.stop == caliper::EmulationStop::Returned);
 }
 
 void test_late_discovered_function_trims_crossing_cached_instruction() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x140000000;
     image.entry_point = image.image_base + 0x100;
@@ -2395,22 +2395,22 @@ void test_late_discovered_function_trims_crossing_cached_instruction() {
     image.bytes[0x146] = 0xFF; image.bytes[0x147] = 0xFF; image.bytes[0x148] = 0xFF;
     image.bytes[0x149] = 0xC3;
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     const auto owner = std::find_if(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x140000100ull; });
+        [](const caliper::Function& function) { return function.start == 0x140000100ull; });
     assert(owner != analyzed.functions().end());
     assert(std::any_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x140000106ull; }));
+        [](const caliper::Function& function) { return function.start == 0x140000106ull; }));
     assert(std::none_of(owner->instructions.begin(), owner->instructions.end(),
-        [](const gandon::Instruction& instruction) { return instruction.address == 0x140000103ull; }));
+        [](const caliper::Instruction& instruction) { return instruction.address == 0x140000103ull; }));
     assert(std::none_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) { return xref.from == 0x140000103ull; }));
+        [](const caliper::Xref& xref) { return xref.from == 0x140000103ull; }));
 }
 
 void test_elf_xrefs_use_decoded_boundaries_and_transitive_cfg_calls() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = image.image_base + 0x100;
@@ -2428,26 +2428,26 @@ void test_elf_xrefs_use_decoded_boundaries_and_transitive_cfg_calls() {
     image.bytes[0x125] = 0xC3;
     image.bytes[0x140] = 0xC3;
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     assert(std::none_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) { return xref.from == 0x400101ull; }));
+        [](const caliper::Xref& xref) { return xref.from == 0x400101ull; }));
     assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) {
+        [](const caliper::Xref& xref) {
             return xref.from == 0x400107ull && xref.to == 0x400120ull && xref.kind == "call";
         }));
     assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) {
+        [](const caliper::Xref& xref) {
             return xref.from == 0x400120ull && xref.to == 0x400140ull && xref.kind == "call";
         }));
     assert(std::any_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x400140ull; }));
+        [](const caliper::Function& function) { return function.start == 0x400140ull; }));
 }
 
 void test_elf_rip_relative_data_reference_is_indexed() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = image.image_base + 0x100;
@@ -2460,17 +2460,17 @@ void test_elf_rip_relative_data_reference_is_indexed() {
     const std::string value = "ELF string";
     std::copy(value.begin(), value.end(), image.bytes.begin() + 0x200);
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) {
+        [](const caliper::Xref& xref) {
             return xref.from == 0x400100ull && xref.to == 0x400200ull && xref.kind == "import:ELF!puts";
         }));
 }
 
 void test_long_function_keeps_late_calls_with_bounded_instruction_budget() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
     image.is_64_bit = true;
     image.image_base = 0x140000000;
     image.entry_point = image.image_base + 0x100;
@@ -2482,19 +2482,19 @@ void test_long_function_keeps_late_calls_with_bounded_instruction_budget() {
     image.bytes[0x1E5] = 0xC3;
     image.bytes[0x280] = 0xC3;
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) {
+        [](const caliper::Xref& xref) {
             return xref.from == 0x1400001E0ull && xref.to == 0x140000280ull && xref.kind == "call";
         }));
     assert(std::any_of(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& function) { return function.start == 0x140000280ull; }));
+        [](const caliper::Function& function) { return function.start == 0x140000280ull; }));
 }
 
 void test_loop_family_branches_produce_cfg_xrefs() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
     image.is_64_bit = true;
     image.image_base = 0x140000000;
     image.entry_point = image.image_base + 0x100;
@@ -2504,17 +2504,17 @@ void test_loop_family_branches_produce_cfg_xrefs() {
     image.bytes[0x102] = 0xC3;
     image.bytes[0x104] = 0xC3;
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) {
+        [](const caliper::Xref& xref) {
             return xref.from == 0x140000100ull && xref.to == 0x140000104ull && xref.kind == "jcc";
         }));
 }
 
 void test_invalid_and_trap_instructions_terminate_cfg_blocks() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
     image.is_64_bit = true;
     image.image_base = 0x140000000;
     image.entry_point = image.image_base + 0x100;
@@ -2524,21 +2524,21 @@ void test_invalid_and_trap_instructions_terminate_cfg_blocks() {
     image.bytes[0x102] = 0xE8; image.bytes[0x103] = 0x79;
     image.bytes[0x104] = image.bytes[0x105] = image.bytes[0x106] = 0x00;
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     const auto function = std::find_if(analyzed.functions().begin(), analyzed.functions().end(),
-        [](const gandon::Function& item) { return item.start == 0x140000100ull; });
+        [](const caliper::Function& item) { return item.start == 0x140000100ull; });
     assert(function != analyzed.functions().end());
     assert(function->instructions.size() == 1);
     assert(function->instructions.front().mnemonic == "ud2");
     assert(std::none_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) { return xref.from >= 0x140000102ull; }));
+        [](const caliper::Xref& xref) { return xref.from >= 0x140000102ull; }));
 }
 
 void test_pe_emulation_safely_stubs_imports() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -2586,14 +2586,14 @@ void test_pe_emulation_safely_stubs_imports() {
     const std::string name = "ApiFoo";
     std::copy(name.begin(), name.end(), image.bytes.begin() + 0x2302);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     std::string error;
     std::uint64_t stub_address{};
     assert(emulator.read_memory(0x402180, &stub_address, sizeof(stub_address), error));
     assert(stub_address >= 0x710000000000ull && stub_address != 0x402300);
     const auto result = emulator.run(20, 0);
-    assert(result.stop == gandon::EmulationStop::Returned);
+    assert(result.stop == caliper::EmulationStop::Returned);
     assert(std::any_of(emulator.trace().begin(), emulator.trace().end(), [&](const auto& entry) {
         return entry.address == stub_address && entry.byte_count == 1 && entry.bytes[0] == 0xC3 &&
                entry.annotation == "import ApiFoo [stubbed]";
@@ -2603,7 +2603,7 @@ void test_pe_emulation_safely_stubs_imports() {
         auto query_image = image;
         std::fill(query_image.bytes.begin() + 0x2302, query_image.bytes.begin() + 0x2302 + 32, 0);
         std::copy(import_name.begin(), import_name.end(), query_image.bytes.begin() + 0x2302);
-        gandon::Emulator query_emulator(query_image);
+        caliper::Emulator query_emulator(query_image);
         assert(query_emulator.ready());
         std::string query_error;
         assert(query_emulator.set_register("RCX", query_ex ? UINT64_MAX : 0x401000, query_error));
@@ -2611,7 +2611,7 @@ void test_pe_emulation_safely_stubs_imports() {
         assert(query_emulator.set_register("R8", query_ex ? 0x402500 : 48, query_error));
         if (query_ex) assert(query_emulator.set_register("R9", 48, query_error));
         const auto query_result = query_emulator.run(20, 0);
-        assert(query_result.stop == gandon::EmulationStop::Returned);
+        assert(query_result.stop == caliper::EmulationStop::Returned);
         std::uint64_t structure_size{};
         assert(query_emulator.register_value("RAX", structure_size, query_error) && structure_size == 48);
         std::array<std::uint8_t, 48> memory_info{};
@@ -2645,11 +2645,11 @@ void test_pe_emulation_safely_stubs_imports() {
     std::copy(strlen_name.begin(), strlen_name.end(), strlen_image.bytes.begin() + 0x2302);
     const std::string sample = "hello";
     std::copy(sample.begin(), sample.end(), strlen_image.bytes.begin() + 0x2400);
-    gandon::Emulator strlen_emulator(strlen_image);
+    caliper::Emulator strlen_emulator(strlen_image);
     assert(strlen_emulator.ready());
     assert(strlen_emulator.set_register("RCX", 0x402400, error));
     const auto strlen_result = strlen_emulator.run(20, 0);
-    assert(strlen_result.stop == gandon::EmulationStop::Returned);
+    assert(strlen_result.stop == caliper::EmulationStop::Returned);
     std::uint64_t length{};
     assert(strlen_emulator.register_value("RAX", length, error) && length == sample.size());
     assert(std::any_of(strlen_emulator.trace().begin(), strlen_emulator.trace().end(), [](const auto& entry) {
@@ -2660,13 +2660,13 @@ void test_pe_emulation_safely_stubs_imports() {
     const std::string memcpy_name = "memcpy";
     std::copy(memcpy_name.begin(), memcpy_name.end(), memcpy_image.bytes.begin() + 0x2302);
     std::copy(sample.begin(), sample.end(), memcpy_image.bytes.begin() + 0x2400);
-    gandon::Emulator memcpy_emulator(memcpy_image);
+    caliper::Emulator memcpy_emulator(memcpy_image);
     assert(memcpy_emulator.ready());
     assert(memcpy_emulator.set_register("RCX", 0x402500, error));
     assert(memcpy_emulator.set_register("RDX", 0x402400, error));
     assert(memcpy_emulator.set_register("R8", sample.size(), error));
     const auto memcpy_result = memcpy_emulator.run(20, 0);
-    assert(memcpy_result.stop == gandon::EmulationStop::Returned);
+    assert(memcpy_result.stop == caliper::EmulationStop::Returned);
     std::array<char, 5> copied{};
     assert(memcpy_emulator.read_memory(0x402500, copied.data(), copied.size(), error));
     assert(std::string(copied.begin(), copied.end()) == sample);
@@ -2675,13 +2675,13 @@ void test_pe_emulation_safely_stubs_imports() {
     const std::string memmove_name = "memmove";
     std::copy(memmove_name.begin(), memmove_name.end(), memmove_image.bytes.begin() + 0x2302);
     std::copy(sample.begin(), sample.end(), memmove_image.bytes.begin() + 0x2400);
-    gandon::Emulator memmove_emulator(memmove_image);
+    caliper::Emulator memmove_emulator(memmove_image);
     assert(memmove_emulator.ready());
     assert(memmove_emulator.set_register("RCX", 0x402401, error));
     assert(memmove_emulator.set_register("RDX", 0x402400, error));
     assert(memmove_emulator.set_register("R8", sample.size(), error));
     const auto memmove_result = memmove_emulator.run(20, 0);
-    assert(memmove_result.stop == gandon::EmulationStop::Returned);
+    assert(memmove_result.stop == caliper::EmulationStop::Returned);
     std::array<char, 6> moved{};
     assert(memmove_emulator.read_memory(0x402400, moved.data(), moved.size(), error));
     assert(std::string(moved.begin(), moved.end()) == "hhello");
@@ -2689,13 +2689,13 @@ void test_pe_emulation_safely_stubs_imports() {
     auto memset_image = image;
     const std::string memset_name = "memset";
     std::copy(memset_name.begin(), memset_name.end(), memset_image.bytes.begin() + 0x2302);
-    gandon::Emulator memset_emulator(memset_image);
+    caliper::Emulator memset_emulator(memset_image);
     assert(memset_emulator.ready());
     assert(memset_emulator.set_register("RCX", 0x402500, error));
     assert(memset_emulator.set_register("RDX", 0x5A, error));
     assert(memset_emulator.set_register("R8", 4, error));
     const auto memset_result = memset_emulator.run(20, 0);
-    assert(memset_result.stop == gandon::EmulationStop::Returned);
+    assert(memset_result.stop == caliper::EmulationStop::Returned);
     std::array<std::uint8_t, 4> filled{};
     assert(memset_emulator.read_memory(0x402500, filled.data(), filled.size(), error));
     assert((filled == std::array<std::uint8_t, 4>{0x5A, 0x5A, 0x5A, 0x5A}));
@@ -2705,13 +2705,13 @@ void test_pe_emulation_safely_stubs_imports() {
     std::copy(memcmp_name.begin(), memcmp_name.end(), memcmp_image.bytes.begin() + 0x2302);
     std::copy_n("abcde", 5, memcmp_image.bytes.begin() + 0x2400);
     std::copy_n("abcdf", 5, memcmp_image.bytes.begin() + 0x2500);
-    gandon::Emulator memcmp_emulator(memcmp_image);
+    caliper::Emulator memcmp_emulator(memcmp_image);
     assert(memcmp_emulator.ready());
     assert(memcmp_emulator.set_register("RCX", 0x402400, error));
     assert(memcmp_emulator.set_register("RDX", 0x402500, error));
     assert(memcmp_emulator.set_register("R8", 5, error));
     const auto memcmp_result = memcmp_emulator.run(20, 0);
-    assert(memcmp_result.stop == gandon::EmulationStop::Returned);
+    assert(memcmp_result.stop == caliper::EmulationStop::Returned);
     std::uint64_t comparison{};
     assert(memcmp_emulator.register_value("RAX", comparison, error) && comparison == UINT64_MAX);
 
@@ -2719,24 +2719,24 @@ void test_pe_emulation_safely_stubs_imports() {
     const std::string strnlen_name = "strnlen";
     std::copy(strnlen_name.begin(), strnlen_name.end(), strnlen_image.bytes.begin() + 0x2302);
     std::copy(sample.begin(), sample.end(), strnlen_image.bytes.begin() + 0x2400);
-    gandon::Emulator strnlen_emulator(strnlen_image);
+    caliper::Emulator strnlen_emulator(strnlen_image);
     assert(strnlen_emulator.ready());
     assert(strnlen_emulator.set_register("RCX", 0x402400, error));
     assert(strnlen_emulator.set_register("RDX", 3, error));
     const auto strnlen_result = strnlen_emulator.run(20, 0);
-    assert(strnlen_result.stop == gandon::EmulationStop::Returned);
+    assert(strnlen_result.stop == caliper::EmulationStop::Returned);
     assert(strnlen_emulator.register_value("RAX", length, error) && length == 3);
 
     auto strcpy_image = image;
     const std::string strcpy_name = "strcpy";
     std::copy(strcpy_name.begin(), strcpy_name.end(), strcpy_image.bytes.begin() + 0x2302);
     std::copy(sample.begin(), sample.end(), strcpy_image.bytes.begin() + 0x2400);
-    gandon::Emulator strcpy_emulator(strcpy_image);
+    caliper::Emulator strcpy_emulator(strcpy_image);
     assert(strcpy_emulator.ready());
     assert(strcpy_emulator.set_register("RCX", 0x402500, error));
     assert(strcpy_emulator.set_register("RDX", 0x402400, error));
     const auto strcpy_result = strcpy_emulator.run(20, 0);
-    assert(strcpy_result.stop == gandon::EmulationStop::Returned);
+    assert(strcpy_result.stop == caliper::EmulationStop::Returned);
     std::array<char, 6> copied_string{};
     assert(strcpy_emulator.read_memory(0x402500, copied_string.data(), copied_string.size(), error));
     assert(std::string(copied_string.data()) == sample);
@@ -2746,34 +2746,34 @@ void test_pe_emulation_safely_stubs_imports() {
     std::copy(strcmp_name.begin(), strcmp_name.end(), strcmp_image.bytes.begin() + 0x2302);
     std::copy_n("abcde", 6, strcmp_image.bytes.begin() + 0x2400);
     std::copy_n("abcdf", 6, strcmp_image.bytes.begin() + 0x2500);
-    gandon::Emulator strcmp_emulator(strcmp_image);
+    caliper::Emulator strcmp_emulator(strcmp_image);
     assert(strcmp_emulator.ready());
     assert(strcmp_emulator.set_register("RCX", 0x402400, error));
     assert(strcmp_emulator.set_register("RDX", 0x402500, error));
     const auto strcmp_result = strcmp_emulator.run(20, 0);
-    assert(strcmp_result.stop == gandon::EmulationStop::Returned);
+    assert(strcmp_result.stop == caliper::EmulationStop::Returned);
     assert(strcmp_emulator.register_value("RAX", comparison, error) && comparison == UINT64_MAX);
 
     auto strncmp_image = strcmp_image;
     const std::string strncmp_name = "strncmp";
     std::copy(strncmp_name.begin(), strncmp_name.end(), strncmp_image.bytes.begin() + 0x2302);
-    gandon::Emulator strncmp_emulator(strncmp_image);
+    caliper::Emulator strncmp_emulator(strncmp_image);
     assert(strncmp_emulator.ready());
     assert(strncmp_emulator.set_register("RCX", 0x402400, error));
     assert(strncmp_emulator.set_register("RDX", 0x402500, error));
     assert(strncmp_emulator.set_register("R8", 3, error));
     const auto strncmp_result = strncmp_emulator.run(20, 0);
-    assert(strncmp_result.stop == gandon::EmulationStop::Returned);
+    assert(strncmp_result.stop == caliper::EmulationStop::Returned);
     assert(strncmp_emulator.register_value("RAX", comparison, error) && comparison == 0);
 
     auto malloc_image = image;
     const std::string malloc_name = "malloc";
     std::copy(malloc_name.begin(), malloc_name.end(), malloc_image.bytes.begin() + 0x2302);
-    gandon::Emulator malloc_emulator(malloc_image);
+    caliper::Emulator malloc_emulator(malloc_image);
     assert(malloc_emulator.ready());
     assert(malloc_emulator.set_register("RCX", 32, error));
     const auto malloc_result = malloc_emulator.run(20, 0);
-    assert(malloc_result.stop == gandon::EmulationStop::Returned);
+    assert(malloc_result.stop == caliper::EmulationStop::Returned);
     std::uint64_t allocated{};
     assert(malloc_emulator.register_value("RAX", allocated, error) && allocated >= 0x720000000000ull);
     const std::uint8_t marker = 0xA5;
@@ -2787,12 +2787,12 @@ void test_pe_emulation_safely_stubs_imports() {
     auto calloc_image = image;
     const std::string calloc_name = "calloc";
     std::copy(calloc_name.begin(), calloc_name.end(), calloc_image.bytes.begin() + 0x2302);
-    gandon::Emulator calloc_emulator(calloc_image);
+    caliper::Emulator calloc_emulator(calloc_image);
     assert(calloc_emulator.ready());
     assert(calloc_emulator.set_register("RCX", 8, error));
     assert(calloc_emulator.set_register("RDX", 4, error));
     const auto calloc_result = calloc_emulator.run(20, 0);
-    assert(calloc_result.stop == gandon::EmulationStop::Returned);
+    assert(calloc_result.stop == caliper::EmulationStop::Returned);
     assert(calloc_emulator.register_value("RAX", allocated, error) && allocated >= 0x720000000000ull);
     std::array<std::uint8_t, 32> zeroed{};
     zeroed.fill(0xFF);
@@ -2802,14 +2802,14 @@ void test_pe_emulation_safely_stubs_imports() {
     auto realloc_image = image;
     const std::string realloc_name = "realloc";
     std::copy(realloc_name.begin(), realloc_name.end(), realloc_image.bytes.begin() + 0x2302);
-    gandon::Emulator realloc_emulator(realloc_image);
+    caliper::Emulator realloc_emulator(realloc_image);
     assert(realloc_emulator.ready());
     assert(realloc_emulator.set_register("RCX", 0, error));
     assert(realloc_emulator.set_register("RDX", 24, error));
     std::uint64_t initial_stack{}, stop_sentinel{};
     assert(realloc_emulator.register_value("RSP", initial_stack, error));
     assert(realloc_emulator.read_memory(initial_stack, &stop_sentinel, sizeof(stop_sentinel), error));
-    assert(realloc_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(realloc_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
     assert(realloc_emulator.register_value("RAX", allocated, error) && allocated >= 0x720000000000ull);
     const std::array<std::uint8_t, 24> original_data{
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
@@ -2821,7 +2821,7 @@ void test_pe_emulation_safely_stubs_imports() {
         assert(realloc_emulator.set_register("RIP", 0x401000, error));
         assert(realloc_emulator.set_register("RCX", pointer, error));
         assert(realloc_emulator.set_register("RDX", size, error));
-        assert(realloc_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+        assert(realloc_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
         std::uint64_t value{};
         assert(realloc_emulator.register_value("RAX", value, error));
         return value;
@@ -2837,29 +2837,29 @@ void test_pe_emulation_safely_stubs_imports() {
     assert(invoke_realloc(0, 32) == original_address); // first-fit reuses the earlier freed block
 
     auto calloc_overflow_image = calloc_image;
-    gandon::Emulator calloc_overflow_emulator(calloc_overflow_image);
+    caliper::Emulator calloc_overflow_emulator(calloc_overflow_image);
     assert(calloc_overflow_emulator.ready());
     assert(calloc_overflow_emulator.set_register("RCX", UINT64_MAX, error));
     assert(calloc_overflow_emulator.set_register("RDX", 2, error));
-    assert(calloc_overflow_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(calloc_overflow_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
     assert(calloc_overflow_emulator.register_value("RAX", allocated, error) && allocated == 0);
 
     auto free_image = image;
     const std::string free_name = "free";
     std::copy(free_name.begin(), free_name.end(), free_image.bytes.begin() + 0x2302);
-    gandon::Emulator free_emulator(free_image);
+    caliper::Emulator free_emulator(free_image);
     assert(free_emulator.ready());
     assert(free_emulator.set_register("RCX", 0x720000000000ull, error));
-    assert(free_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(free_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
 
     auto protected_memcpy_image = memcpy_image;
-    gandon::Emulator protected_memcpy_emulator(protected_memcpy_image);
+    caliper::Emulator protected_memcpy_emulator(protected_memcpy_image);
     assert(protected_memcpy_emulator.ready());
     assert(protected_memcpy_emulator.set_register("RCX", 0x401100, error));
     assert(protected_memcpy_emulator.set_register("RDX", 0x402400, error));
     assert(protected_memcpy_emulator.set_register("R8", sample.size(), error));
     const auto protected_memcpy_result = protected_memcpy_emulator.run(20, 0);
-    assert(protected_memcpy_result.stop == gandon::EmulationStop::MemoryFault);
+    assert(protected_memcpy_result.stop == caliper::EmulationStop::MemoryFault);
     assert(protected_memcpy_result.error.find("write") != std::string::npos);
     std::uint8_t code_byte{};
     assert(protected_memcpy_emulator.read_memory(0x401100, &code_byte, 1, error));
@@ -2887,10 +2887,10 @@ void test_pe_emulation_safely_stubs_imports() {
         return result;
     };
     auto frequency_image = windows_import_image("QueryPerformanceFrequency");
-    gandon::Emulator frequency_emulator(frequency_image);
+    caliper::Emulator frequency_emulator(frequency_image);
     assert(frequency_emulator.ready());
     assert(frequency_emulator.set_register("RCX", 0x402500, error));
-    assert(frequency_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(frequency_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
     std::uint64_t frequency{};
     assert(frequency_emulator.read_memory(0x402500, &frequency, sizeof(frequency), error));
     assert(frequency == 10'000'000);
@@ -2901,40 +2901,40 @@ void test_pe_emulation_safely_stubs_imports() {
     }));
 
     auto counter_image = windows_import_image("QueryPerformanceCounter");
-    gandon::Emulator counter_emulator(counter_image);
+    caliper::Emulator counter_emulator(counter_image);
     assert(counter_emulator.ready());
     assert(counter_emulator.set_register("RCX", 0x402500, error));
-    assert(counter_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(counter_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
     std::uint64_t counter{};
     assert(counter_emulator.read_memory(0x402500, &counter, sizeof(counter), error) && counter == 0);
     assert(counter_emulator.register_value("RAX", api_result, error) && api_result == 1);
 
     auto pid_image = windows_import_image("GetCurrentProcessId");
-    gandon::Emulator pid_emulator(pid_image);
+    caliper::Emulator pid_emulator(pid_image);
     assert(pid_emulator.ready());
-    assert(pid_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(pid_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
     assert(pid_emulator.register_value("RAX", api_result, error) && api_result == 1);
 
     auto debugger_image = windows_import_image("CheckRemoteDebuggerPresent");
-    gandon::Emulator debugger_emulator(debugger_image);
+    caliper::Emulator debugger_emulator(debugger_image);
     assert(debugger_emulator.ready());
     assert(debugger_emulator.set_register("RCX", UINT64_MAX, error));
     assert(debugger_emulator.set_register("RDX", 0x402500, error));
-    assert(debugger_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(debugger_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
     std::uint32_t debugger_present = 1;
     assert(debugger_emulator.read_memory(0x402500, &debugger_present, sizeof(debugger_present), error));
     assert(debugger_present == 0);
     assert(debugger_emulator.register_value("RAX", api_result, error) && api_result == 1);
 
-    gandon::Emulator invalid_counter_emulator(counter_image);
+    caliper::Emulator invalid_counter_emulator(counter_image);
     assert(invalid_counter_emulator.ready());
     assert(invalid_counter_emulator.set_register("RCX", 0x500000, error));
-    assert(invalid_counter_emulator.run(20, 0).stop == gandon::EmulationStop::MemoryFault);
+    assert(invalid_counter_emulator.run(20, 0).stop == caliper::EmulationStop::MemoryFault);
 
     const auto heap_image = windows_multi_import_image({
         "GetProcessHeap", "HeapAlloc", "HeapSize", "HeapReAlloc", "HeapFree", "HeapValidate",
         "VirtualAlloc", "VirtualFree", "VirtualProtect", "memset", "memcpy", "FlushInstructionCache"});
-    gandon::Emulator heap_emulator(heap_image);
+    caliper::Emulator heap_emulator(heap_image);
     assert(heap_emulator.ready());
     std::uint64_t return_sentinel{};
     assert(heap_emulator.register_value("RSP", initial_stack, error));
@@ -2953,7 +2953,7 @@ void test_pe_emulation_safely_stubs_imports() {
         assert(heap_emulator.set_register("RDX", arguments[1], error));
         assert(heap_emulator.set_register("R8", arguments[2], error));
         assert(heap_emulator.set_register("R9", arguments[3], error));
-        assert(heap_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+        assert(heap_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
         std::uint64_t result{};
         assert(heap_emulator.register_value("RAX", result, error));
         return result;
@@ -3017,7 +3017,7 @@ void test_pe_emulation_safely_stubs_imports() {
     assert(heap_emulator.set_register("RCX", virtual_address, error));
     assert(heap_emulator.set_register("RDX", 0x7F, error));
     assert(heap_emulator.set_register("R8", 1, error));
-    assert(heap_emulator.run(20, 0).stop == gandon::EmulationStop::MemoryFault);
+    assert(heap_emulator.run(20, 0).stop == caliper::EmulationStop::MemoryFault);
     assert(call_heap_api(8, {virtual_address, 0x1000, 0x40, 0x402604}) == 1); // PAGE_EXECUTE_READWRITE
     assert(heap_emulator.read_memory(0x402604, &old_protection, sizeof(old_protection), error));
     assert(old_protection == 0x02);
@@ -3027,7 +3027,7 @@ void test_pe_emulation_safely_stubs_imports() {
     assert(heap_emulator.write_memory(virtual_address, initial_dynamic_code.data(), initial_dynamic_code.size(), error));
     assert(heap_emulator.set_register("RIP", virtual_address, error));
     assert(heap_emulator.set_register("RSP", initial_stack, error));
-    assert(heap_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(heap_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
     assert(heap_emulator.register_value("RAX", api_result, error) && api_result == 1);
     assert(heap_emulator.write_memory(0x402700, replacement_dynamic_code.data(), replacement_dynamic_code.size(), error));
     assert(call_heap_api(10, {virtual_address, 0x402700, replacement_dynamic_code.size(), 0}) == virtual_address);
@@ -3035,7 +3035,7 @@ void test_pe_emulation_safely_stubs_imports() {
     assert(call_heap_api(11, {1, virtual_address, replacement_dynamic_code.size(), 0}) == 0);
     assert(heap_emulator.set_register("RIP", virtual_address, error));
     assert(heap_emulator.set_register("RSP", initial_stack, error));
-    assert(heap_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(heap_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
     assert(heap_emulator.register_value("RAX", api_result, error) && api_result == 42);
 
     assert(call_heap_api(7, {virtual_address, 0x1000, 0x4000, 0}) == 1); // MEM_DECOMMIT
@@ -3081,10 +3081,10 @@ void test_pe_emulation_safely_stubs_imports() {
     };
     std::copy(std::begin(dynamic_load_code), std::end(dynamic_load_code),
               dynamic_load_image.bytes.begin() + 0x1000);
-    gandon::Emulator dynamic_load_emulator(dynamic_load_image);
+    caliper::Emulator dynamic_load_emulator(dynamic_load_image);
     assert(dynamic_load_emulator.ready());
     const auto dynamic_load_result = dynamic_load_emulator.run(50, 0);
-    assert(dynamic_load_result.stop == gandon::EmulationStop::Returned);
+    assert(dynamic_load_result.stop == caliper::EmulationStop::Returned);
     std::uint64_t dynamic_api_result{};
     assert(dynamic_load_emulator.register_value("RAX", dynamic_api_result, error) && dynamic_api_result == 1);
     assert(std::any_of(dynamic_load_emulator.trace().begin(), dynamic_load_emulator.trace().end(), [](const auto& entry) {
@@ -3099,10 +3099,10 @@ void test_pe_emulation_safely_stubs_imports() {
 }
 
 void test_pe_emulator_uses_isolated_virtual_filesystem() {
-#if defined(GANDON_HAS_UNICORN)
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+#if defined(CALIPER_HAS_UNICORN)
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -3158,7 +3158,7 @@ void test_pe_emulator_uses_isolated_virtual_filesystem() {
     std::copy(guest_path.begin(), guest_path.end(), image.bytes.begin() + 0x2400);
     std::copy(payload.begin(), payload.end(), image.bytes.begin() + 0x2500);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     std::string error;
     std::array<std::uint64_t, 8> stubs{};
@@ -3185,51 +3185,51 @@ void test_pe_emulator_uses_isolated_virtual_filesystem() {
         0x402400, 0xC0000000, 0, 0, 2, 0, 0 // read/write, CREATE_ALWAYS
     };
     const std::array<std::uint64_t, 7> attributes_args{0x402400, 0, 0, 0, 0, 0, 0};
-    assert(invoke(7, attributes_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(7, attributes_args).stop == caliper::EmulationStop::Returned);
     std::uint64_t result{};
     assert(emulator.register_value("RAX", result, error) && result == UINT32_MAX);
-    assert(invoke(0, create_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(0, create_args).stop == caliper::EmulationStop::Returned);
     std::uint64_t handle{};
     assert(emulator.register_value("RAX", handle, error) && handle == 0x770000000000ull);
-    assert(invoke(7, attributes_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(7, attributes_args).stop == caliper::EmulationStop::Returned);
     assert(emulator.register_value("RAX", result, error) && result == 0x80);
 
     const std::array<std::uint64_t, 7> bad_write_args{handle, 0xDEAD0000, payload.size(), 0x402620, 0, 0, 0};
-    assert(invoke(1, bad_write_args).stop == gandon::EmulationStop::MemoryFault);
+    assert(invoke(1, bad_write_args).stop == caliper::EmulationStop::MemoryFault);
     const std::array<std::uint64_t, 7> write_args{handle, 0x402500, payload.size(), 0x402620, 0, 0, 0};
-    assert(invoke(1, write_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(1, write_args).stop == caliper::EmulationStop::Returned);
     std::uint32_t transferred{};
     assert(emulator.read_memory(0x402620, &transferred, sizeof(transferred), error) && transferred == payload.size());
 
     const std::array<std::uint64_t, 7> seek_args{handle, 0, 0, 0, 0, 0, 0};
-    assert(invoke(2, seek_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(2, seek_args).stop == caliper::EmulationStop::Returned);
     assert(emulator.register_value("RAX", result, error) && result == 0);
     const std::array<std::uint64_t, 7> read_args{handle, 0x402600, payload.size(), 0x402624, 0, 0, 0};
-    assert(invoke(3, read_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(3, read_args).stop == caliper::EmulationStop::Returned);
     std::array<char, 7> read_back{};
     assert(emulator.read_memory(0x402600, read_back.data(), read_back.size(), error));
     assert(std::string(read_back.begin(), read_back.end()) == payload);
     assert(emulator.read_memory(0x402624, &transferred, sizeof(transferred), error) && transferred == payload.size());
 
     const std::array<std::uint64_t, 7> size_args{handle, 0x402628, 0, 0, 0, 0, 0};
-    assert(invoke(4, size_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(4, size_args).stop == caliper::EmulationStop::Returned);
     assert(emulator.register_value("RAX", result, error) && result == payload.size());
     assert(emulator.read_memory(0x402628, &transferred, sizeof(transferred), error) && transferred == 0);
     const std::array<std::uint64_t, 7> delete_args{0x402400, 0, 0, 0, 0, 0, 0};
-    assert(invoke(6, delete_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(6, delete_args).stop == caliper::EmulationStop::Returned);
     assert(emulator.register_value("RAX", result, error) && result == 0); // still open
     const std::array<std::uint64_t, 7> close_args{handle, 0, 0, 0, 0, 0, 0};
-    assert(invoke(5, close_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(5, close_args).stop == caliper::EmulationStop::Returned);
     assert(emulator.register_value("RAX", result, error) && result == 1);
-    assert(invoke(6, delete_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(6, delete_args).stop == caliper::EmulationStop::Returned);
     assert(emulator.register_value("RAX", result, error) && result == 1);
-    assert(invoke(7, attributes_args).stop == gandon::EmulationStop::Returned);
+    assert(invoke(7, attributes_args).stop == caliper::EmulationStop::Returned);
     assert(emulator.register_value("RAX", result, error) && result == UINT32_MAX);
 
     auto arm64_image = image;
-    arm64_image.architecture = gandon::MachineArchitecture::ARM64;
+    arm64_image.architecture = caliper::MachineArchitecture::ARM64;
     put16(arm64_image.bytes, 0x84, 0xAA64);
-    gandon::Emulator arm64_emulator(arm64_image);
+    caliper::Emulator arm64_emulator(arm64_image);
     assert(arm64_emulator.ready());
     std::array<std::uint64_t, 8> arm64_stubs{};
     for (std::size_t index = 0; index < arm64_stubs.size(); ++index)
@@ -3241,40 +3241,40 @@ void test_pe_emulator_uses_isolated_virtual_filesystem() {
         assert(arm64_emulator.set_register("PC", arm64_stubs[import_index], error));
         return arm64_emulator.run(8, 0);
     };
-    assert(arm64_invoke(7, attributes_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(7, attributes_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.register_value("X0", result, error) && result == UINT32_MAX);
-    assert(arm64_invoke(0, create_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(0, create_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.register_value("X0", result, error) && result == 0x770000000000ull);
     const auto arm64_handle = result;
-    assert(arm64_invoke(7, attributes_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(7, attributes_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.register_value("X0", result, error) && result == 0x80);
     const std::array<std::uint64_t, 7> arm64_bad_write_args{
         arm64_handle, 0xDEAD0000, payload.size(), 0x402620, 0, 0, 0
     };
-    assert(arm64_invoke(1, arm64_bad_write_args).stop == gandon::EmulationStop::MemoryFault);
+    assert(arm64_invoke(1, arm64_bad_write_args).stop == caliper::EmulationStop::MemoryFault);
     const std::array<std::uint64_t, 7> arm64_write_args{
         arm64_handle, 0x402500, payload.size(), 0x402620, 0, 0, 0
     };
-    assert(arm64_invoke(1, arm64_write_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(1, arm64_write_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.read_memory(0x402620, &transferred, sizeof(transferred), error));
     assert(transferred == payload.size());
-    assert(arm64_invoke(2, seek_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(2, seek_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.register_value("X0", result, error) && result == 0);
-    assert(arm64_invoke(3, read_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(3, read_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.read_memory(0x402600, read_back.data(), read_back.size(), error));
     assert(std::string(read_back.begin(), read_back.end()) == payload);
     assert(arm64_emulator.read_memory(0x402624, &transferred, sizeof(transferred), error));
     assert(transferred == payload.size());
-    assert(arm64_invoke(4, size_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(4, size_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.register_value("X0", result, error) && result == payload.size());
     assert(arm64_emulator.read_memory(0x402628, &transferred, sizeof(transferred), error) && transferred == 0);
-    assert(arm64_invoke(6, delete_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(6, delete_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.register_value("X0", result, error) && result == 0);
-    assert(arm64_invoke(5, close_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(5, close_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.register_value("X0", result, error) && result == 1);
-    assert(arm64_invoke(6, delete_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(6, delete_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.register_value("X0", result, error) && result == 1);
-    assert(arm64_invoke(7, attributes_args).stop == gandon::EmulationStop::Returned);
+    assert(arm64_invoke(7, attributes_args).stop == caliper::EmulationStop::Returned);
     assert(arm64_emulator.register_value("X0", result, error) && result == UINT32_MAX);
 
     auto arm64_guest_image = arm64_image;
@@ -3328,9 +3328,9 @@ void test_pe_emulator_uses_isolated_virtual_filesystem() {
     arm64_mov_reg(30, 19); emit_arm64(0xD65F03C0u); // Restore X30 and RET to sentinel.
     std::fill(arm64_guest_image.bytes.begin() + 0x1000, arm64_guest_image.bytes.begin() + 0x2000, 0);
     std::copy(arm64_guest_code.begin(), arm64_guest_code.end(), arm64_guest_image.bytes.begin() + 0x1000);
-    gandon::Emulator arm64_guest_emulator(arm64_guest_image);
+    caliper::Emulator arm64_guest_emulator(arm64_guest_image);
     assert(arm64_guest_emulator.ready());
-    assert(arm64_guest_emulator.run(300, 0).stop == gandon::EmulationStop::Returned);
+    assert(arm64_guest_emulator.run(300, 0).stop == caliper::EmulationStop::Returned);
     std::array<std::uint32_t, 3> arm64_file_results{};
     assert(arm64_guest_emulator.read_memory(0x402650, arm64_file_results.data(),
                                             sizeof(arm64_file_results), error));
@@ -3355,9 +3355,9 @@ void test_pe_emulator_uses_isolated_virtual_filesystem() {
 }
 
 void test_pe32_import_emulation_uses_stdcall_cleanup() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X86;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X86;
     image.is_64_bit = false;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -3411,10 +3411,10 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
     const std::string sample = "hello";
     std::copy(sample.begin(), sample.end(), image.bytes.begin() + 0x2400);
 
-    gandon::Emulator emulator(image);
+    caliper::Emulator emulator(image);
     assert(emulator.ready());
     const auto result = emulator.run(20, 0);
-    assert(result.stop == gandon::EmulationStop::Returned);
+    assert(result.stop == caliper::EmulationStop::Returned);
     std::uint64_t length{}, stack_pointer{};
     std::string error;
     assert(emulator.register_value("EAX", length, error) && length == sample.size());
@@ -3435,9 +3435,9 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
     };
     std::copy(std::begin(x86_virtual_query_code), std::end(x86_virtual_query_code),
               x86_virtual_query_image.bytes.begin() + 0x1000);
-    gandon::Emulator x86_virtual_query_emulator(x86_virtual_query_image);
+    caliper::Emulator x86_virtual_query_emulator(x86_virtual_query_image);
     assert(x86_virtual_query_emulator.ready());
-    assert(x86_virtual_query_emulator.run(40, 0).stop == gandon::EmulationStop::Returned);
+    assert(x86_virtual_query_emulator.run(40, 0).stop == caliper::EmulationStop::Returned);
     assert(x86_virtual_query_emulator.register_value("EAX", length, error) && length == 28);
     assert(x86_virtual_query_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
     std::array<std::uint8_t, 28> x86_memory_info{};
@@ -3471,9 +3471,9 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
     };
     std::copy(std::begin(x86_load_library_code), std::end(x86_load_library_code),
               x86_load_library_image.bytes.begin() + 0x1000);
-    gandon::Emulator x86_load_library_emulator(x86_load_library_image);
+    caliper::Emulator x86_load_library_emulator(x86_load_library_image);
     assert(x86_load_library_emulator.ready());
-    assert(x86_load_library_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(x86_load_library_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
     assert(x86_load_library_emulator.register_value("EAX", length, error) && length == 0x76000000);
     assert(x86_load_library_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
 
@@ -3482,9 +3482,9 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
               x86_unknown_module_image.bytes.begin() + 0x2400 + module_path.size(), 0);
     const std::string unknown_module = "not-a-supported-guest-module.dll";
     std::copy(unknown_module.begin(), unknown_module.end(), x86_unknown_module_image.bytes.begin() + 0x2400);
-    gandon::Emulator x86_unknown_module_emulator(x86_unknown_module_image);
+    caliper::Emulator x86_unknown_module_emulator(x86_unknown_module_image);
     assert(x86_unknown_module_emulator.ready());
-    assert(x86_unknown_module_emulator.run(20, 0).stop == gandon::EmulationStop::Returned);
+    assert(x86_unknown_module_emulator.run(20, 0).stop == caliper::EmulationStop::Returned);
     assert(x86_unknown_module_emulator.register_value("EAX", length, error) && length == 0);
     assert(x86_unknown_module_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
 
@@ -3544,9 +3544,9 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
     x86_file_code.push_back(0xC3);
     std::fill(x86_file_image.bytes.begin() + 0x1000, x86_file_image.bytes.begin() + 0x2000, 0x90);
     std::copy(x86_file_code.begin(), x86_file_code.end(), x86_file_image.bytes.begin() + 0x1000);
-    gandon::Emulator x86_file_emulator(x86_file_image);
+    caliper::Emulator x86_file_emulator(x86_file_image);
     assert(x86_file_emulator.ready());
-    assert(x86_file_emulator.run(100, 0).stop == gandon::EmulationStop::Returned);
+    assert(x86_file_emulator.run(100, 0).stop == caliper::EmulationStop::Returned);
     assert(x86_file_emulator.register_value("EAX", length, error) && length == 1);
     assert(x86_file_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
     std::uint32_t x86_file_handle{}, x86_written{}, x86_read{};
@@ -3598,9 +3598,9 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
     };
     std::copy(std::begin(x86_dynamic_load_code), std::end(x86_dynamic_load_code),
               x86_dynamic_load_image.bytes.begin() + 0x1000);
-    gandon::Emulator x86_dynamic_load_emulator(x86_dynamic_load_image);
+    caliper::Emulator x86_dynamic_load_emulator(x86_dynamic_load_image);
     assert(x86_dynamic_load_emulator.ready());
-    assert(x86_dynamic_load_emulator.run(40, 0).stop == gandon::EmulationStop::Returned);
+    assert(x86_dynamic_load_emulator.run(40, 0).stop == caliper::EmulationStop::Returned);
     assert(x86_dynamic_load_emulator.register_value("EAX", length, error) && length == 1);
     assert(x86_dynamic_load_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
 
@@ -3608,10 +3608,10 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
     const std::string qpf_name = "QueryPerformanceFrequency";
     std::fill(qpf_image.bytes.begin() + 0x2302, qpf_image.bytes.begin() + 0x2380, 0);
     std::copy(qpf_name.begin(), qpf_name.end(), qpf_image.bytes.begin() + 0x2302);
-    gandon::Emulator qpf_emulator(qpf_image);
+    caliper::Emulator qpf_emulator(qpf_image);
     assert(qpf_emulator.ready());
     const auto qpf_result = qpf_emulator.run(30, 0);
-    assert(qpf_result.stop == gandon::EmulationStop::Returned);
+    assert(qpf_result.stop == caliper::EmulationStop::Returned);
     assert(qpf_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
     std::uint64_t qpf_value{};
     assert(qpf_emulator.read_memory(0x402400, &qpf_value, sizeof(qpf_value), error));
@@ -3632,10 +3632,10 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
     };
     std::copy(std::begin(cdecl_code), std::end(cdecl_code), cdecl_image.bytes.begin() + 0x1000);
     std::copy(sample.begin(), sample.end(), cdecl_image.bytes.begin() + 0x2400);
-    gandon::Emulator cdecl_emulator(cdecl_image);
+    caliper::Emulator cdecl_emulator(cdecl_image);
     assert(cdecl_emulator.ready());
     const auto cdecl_result = cdecl_emulator.run(30, 0);
-    assert(cdecl_result.stop == gandon::EmulationStop::Returned);
+    assert(cdecl_result.stop == caliper::EmulationStop::Returned);
     assert(cdecl_emulator.register_value("EAX", length, error) && length == 0x402500);
     assert(cdecl_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
     std::array<char, 5> cdecl_copied{};
@@ -3654,9 +3654,9 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
         0xC3
     };
     std::copy(std::begin(x86_malloc_code), std::end(x86_malloc_code), x86_malloc_image.bytes.begin() + 0x1000);
-    gandon::Emulator x86_malloc_emulator(x86_malloc_image);
+    caliper::Emulator x86_malloc_emulator(x86_malloc_image);
     assert(x86_malloc_emulator.ready());
-    assert(x86_malloc_emulator.run(30, 0).stop == gandon::EmulationStop::Returned);
+    assert(x86_malloc_emulator.run(30, 0).stop == caliper::EmulationStop::Returned);
     std::uint64_t allocated{};
     assert(x86_malloc_emulator.register_value("EAX", allocated, error) && allocated >= 0x72000000u);
     assert(x86_malloc_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
@@ -3676,9 +3676,9 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
         0xC3
     };
     std::copy(std::begin(x86_calloc_code), std::end(x86_calloc_code), x86_calloc_image.bytes.begin() + 0x1000);
-    gandon::Emulator x86_calloc_emulator(x86_calloc_image);
+    caliper::Emulator x86_calloc_emulator(x86_calloc_image);
     assert(x86_calloc_emulator.ready());
-    assert(x86_calloc_emulator.run(30, 0).stop == gandon::EmulationStop::Returned);
+    assert(x86_calloc_emulator.run(30, 0).stop == caliper::EmulationStop::Returned);
     assert(x86_calloc_emulator.register_value("EAX", allocated, error) && allocated >= 0x72000000u);
     std::array<std::uint8_t, 32> x86_zeroed{};
     x86_zeroed.fill(0xFF);
@@ -3701,9 +3701,9 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
     };
     std::copy(std::begin(x86_heap_realloc_code), std::end(x86_heap_realloc_code),
               x86_heap_image.bytes.begin() + 0x1000);
-    gandon::Emulator x86_heap_emulator(x86_heap_image);
+    caliper::Emulator x86_heap_emulator(x86_heap_image);
     assert(x86_heap_emulator.ready());
-    assert(x86_heap_emulator.run(40, 0).stop == gandon::EmulationStop::Returned);
+    assert(x86_heap_emulator.run(40, 0).stop == caliper::EmulationStop::Returned);
     assert(x86_heap_emulator.register_value("EAX", allocated, error) && allocated >= 0x72000000u);
     assert(x86_heap_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
     std::array<std::uint8_t, 32> x86_heap_zeroed{};
@@ -3726,9 +3726,9 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
     };
     std::copy(std::begin(x86_virtual_alloc_code), std::end(x86_virtual_alloc_code),
               x86_virtual_image.bytes.begin() + 0x1000);
-    gandon::Emulator x86_virtual_emulator(x86_virtual_image);
+    caliper::Emulator x86_virtual_emulator(x86_virtual_image);
     assert(x86_virtual_emulator.ready());
-    assert(x86_virtual_emulator.run(40, 0).stop == gandon::EmulationStop::Returned);
+    assert(x86_virtual_emulator.run(40, 0).stop == caliper::EmulationStop::Returned);
     assert(x86_virtual_emulator.register_value("EAX", allocated, error) && allocated >= 0x75000000u);
     assert(x86_virtual_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
 
@@ -3745,17 +3745,17 @@ void test_pe32_import_emulation_uses_stdcall_cleanup() {
         0xC3                                        // stdcall stub removes 12 bytes
     };
     std::copy(std::begin(x86_flush_code), std::end(x86_flush_code), x86_flush_image.bytes.begin() + 0x1000);
-    gandon::Emulator x86_flush_emulator(x86_flush_image);
+    caliper::Emulator x86_flush_emulator(x86_flush_image);
     assert(x86_flush_emulator.ready());
-    assert(x86_flush_emulator.run(40, 0).stop == gandon::EmulationStop::Returned);
+    assert(x86_flush_emulator.run(40, 0).stop == caliper::EmulationStop::Returned);
     assert(x86_flush_emulator.register_value("EAX", allocated, error) && allocated == 1);
     assert(x86_flush_emulator.register_value("ESP", stack_pointer, error) && stack_pointer == 0x700ff000);
 }
 
 void test_cpu_emulator_steps_and_runs_x64_code() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -3771,44 +3771,44 @@ void test_cpu_emulator_steps_and_runs_x64_code() {
     const std::uint64_t initial_data = 41;
     std::memcpy(image.bytes.data() + 0x2000, &initial_data, sizeof(initial_data));
 
-    gandon::Emulator read_watchpoint_emulator(image);
-#if defined(GANDON_HAS_UNICORN)
+    caliper::Emulator read_watchpoint_emulator(image);
+#if defined(CALIPER_HAS_UNICORN)
     assert(read_watchpoint_emulator.ready());
     assert(read_watchpoint_emulator.add_watchpoint(0x402000, sizeof(initial_data), true, false));
     const auto read_watchpoint_result = read_watchpoint_emulator.run(10, 0);
-    assert(read_watchpoint_result.stop == gandon::EmulationStop::Watchpoint);
+    assert(read_watchpoint_result.stop == caliper::EmulationStop::Watchpoint);
     assert(read_watchpoint_result.error.find("read watchpoint") != std::string::npos);
     assert(!read_watchpoint_emulator.memory_accesses().empty());
     assert(!read_watchpoint_emulator.memory_accesses().front().write);
     assert(!read_watchpoint_emulator.add_watchpoint(UINT64_MAX - 1, 4, true, true));
-    gandon::Emulator single_step_watchpoint_emulator(image);
+    caliper::Emulator single_step_watchpoint_emulator(image);
     assert(single_step_watchpoint_emulator.ready());
     assert(single_step_watchpoint_emulator.add_watchpoint(0x402000, sizeof(initial_data), true, false));
-    assert(single_step_watchpoint_emulator.step().stop == gandon::EmulationStop::Watchpoint);
+    assert(single_step_watchpoint_emulator.step().stop == caliper::EmulationStop::Watchpoint);
     single_step_watchpoint_emulator.clear_watchpoints();
-    gandon::Emulator resumed_breakpoint_emulator(image);
+    caliper::Emulator resumed_breakpoint_emulator(image);
     assert(resumed_breakpoint_emulator.ready());
     resumed_breakpoint_emulator.add_breakpoint(image.entry_point);
     resumed_breakpoint_emulator.add_breakpoint(image.entry_point + 7);
-    assert(resumed_breakpoint_emulator.run(10, 0).stop == gandon::EmulationStop::Breakpoint);
+    assert(resumed_breakpoint_emulator.run(10, 0).stop == caliper::EmulationStop::Breakpoint);
     const auto resumed_result = resumed_breakpoint_emulator.run(10, 0);
-    assert(resumed_result.stop == gandon::EmulationStop::Breakpoint);
+    assert(resumed_result.stop == caliper::EmulationStop::Breakpoint);
     assert(resumed_result.instructions_executed == 1 && resumed_result.program_counter == image.entry_point + 7);
     std::uint64_t resumed_rax{};
     std::string resumed_error;
     assert(resumed_breakpoint_emulator.register_value("RAX", resumed_rax, resumed_error) && resumed_rax == initial_data);
     const auto resumed_second_result = resumed_breakpoint_emulator.run(1, 0);
-    assert(resumed_second_result.stop == gandon::EmulationStop::InstructionLimit);
+    assert(resumed_second_result.stop == caliper::EmulationStop::InstructionLimit);
     assert(resumed_second_result.instructions_executed == 1 && resumed_second_result.program_counter == image.entry_point + 11);
     assert(resumed_breakpoint_emulator.register_value("RAX", resumed_rax, resumed_error) && resumed_rax == initial_data + 1);
 #endif
 
-    gandon::Emulator emulator(image);
-#if defined(GANDON_HAS_UNICORN)
+    caliper::Emulator emulator(image);
+#if defined(CALIPER_HAS_UNICORN)
     assert(emulator.ready());
     emulator.set_register_delta_capture(true);
     auto result = emulator.step();
-    assert(result.stop == gandon::EmulationStop::Paused);
+    assert(result.stop == caliper::EmulationStop::Paused);
     assert(result.instructions_executed == 1);
     assert(emulator.memory_accesses().size() == 1);
     assert(emulator.memory_accesses().front().instruction_address == image.entry_point);
@@ -3825,7 +3825,7 @@ void test_cpu_emulator_steps_and_runs_x64_code() {
     assert((emulator.register_deltas().front().changed_mask & 1u) != 0);
     assert(emulator.register_deltas().front().values[0] == 41);
     result = emulator.run(20);
-    assert(result.stop == gandon::EmulationStop::Returned);
+    assert(result.stop == caliper::EmulationStop::Returned);
     assert(result.instructions_executed == 2);
     assert(emulator.register_value("RAX", value, error) && value == 42);
     assert(std::any_of(emulator.register_deltas().begin(), emulator.register_deltas().end(), [](const auto& delta) {
@@ -3843,12 +3843,12 @@ void test_cpu_emulator_steps_and_runs_x64_code() {
     auto memory_write_image = image;
     const std::uint8_t write_data[] = {0x48, 0x89, 0x05, 0xF9, 0x0F, 0x00, 0x00, 0xC3};
     std::copy(std::begin(write_data), std::end(write_data), memory_write_image.bytes.begin() + 0x1000);
-    gandon::Emulator memory_write_emulator(memory_write_image);
+    caliper::Emulator memory_write_emulator(memory_write_image);
     assert(memory_write_emulator.ready());
     assert(memory_write_emulator.add_watchpoint(0x402000, sizeof(std::uint64_t), false, true));
     assert(memory_write_emulator.set_register("RAX", 0xAABBCCDDEEFF0011ull, error));
     result = memory_write_emulator.run(10, 0);
-    assert(result.stop == gandon::EmulationStop::Watchpoint);
+    assert(result.stop == caliper::EmulationStop::Watchpoint);
     assert(result.error.find("write watchpoint") != std::string::npos);
     const auto write_event = std::find_if(memory_write_emulator.memory_accesses().begin(),
         memory_write_emulator.memory_accesses().end(), [](const auto& access) {
@@ -3866,24 +3866,24 @@ void test_cpu_emulator_steps_and_runs_x64_code() {
         0xC3                          // callee return
     };
     std::copy(std::begin(nested_call), std::end(nested_call), nested_call_image.bytes.begin() + 0x1000);
-    gandon::Emulator nested_call_emulator(nested_call_image);
+    caliper::Emulator nested_call_emulator(nested_call_image);
     assert(nested_call_emulator.ready());
     nested_call_emulator.add_breakpoint(0x401006);
     result = nested_call_emulator.run(10, 0);
-    assert(result.stop == gandon::EmulationStop::Breakpoint);
+    assert(result.stop == caliper::EmulationStop::Breakpoint);
     assert(nested_call_emulator.call_stack().size() == 1);
     assert(nested_call_emulator.call_stack().front() == 0x401005);
     nested_call_emulator.remove_breakpoint(0x401006);
     result = nested_call_emulator.run(10, 0);
-    assert(result.stop == gandon::EmulationStop::Returned);
+    assert(result.stop == caliper::EmulationStop::Returned);
     assert(nested_call_emulator.call_stack().empty());
     auto recursive_call_image = image;
     const std::uint8_t recursive_call[] = {0xE8, 0xFB, 0xFF, 0xFF, 0xFF}; // call entry
     std::copy(std::begin(recursive_call), std::end(recursive_call), recursive_call_image.bytes.begin() + 0x1000);
-    gandon::Emulator recursive_call_emulator(recursive_call_image);
+    caliper::Emulator recursive_call_emulator(recursive_call_image);
     assert(recursive_call_emulator.ready());
     result = recursive_call_emulator.run(5000, 0);
-    assert(result.stop == gandon::EmulationStop::InstructionLimit);
+    assert(result.stop == caliper::EmulationStop::InstructionLimit);
     assert(recursive_call_emulator.call_stack().size() == 4096);
     assert(recursive_call_emulator.call_stack_truncated());
     const std::uint64_t replacement = 0x1122334455667788ull;
@@ -3903,7 +3903,7 @@ void test_cpu_emulator_steps_and_runs_x64_code() {
     assert(emulator.register_value("RIP", value, error));
     assert(value == image.entry_point);
     result = emulator.run(2, 0);
-    assert(result.stop == gandon::EmulationStop::InstructionLimit);
+    assert(result.stop == caliper::EmulationStop::InstructionLimit);
     assert(result.instructions_executed == 2);
     assert(result.program_counter == image.entry_point);
 
@@ -3914,10 +3914,10 @@ void test_cpu_emulator_steps_and_runs_x64_code() {
         static_cast<std::uint8_t>(displacement >> 16), static_cast<std::uint8_t>(displacement >> 24)
     };
     std::copy(std::begin(external_jump), std::end(external_jump), external_jump_image.bytes.begin() + 0x1000);
-    gandon::Emulator external_jump_emulator(external_jump_image);
+    caliper::Emulator external_jump_emulator(external_jump_image);
     assert(external_jump_emulator.ready());
     result = external_jump_emulator.run(10, 0);
-    assert(result.stop == gandon::EmulationStop::MemoryFault);
+    assert(result.stop == caliper::EmulationStop::MemoryFault);
     assert(result.program_counter == 0x500000);
     assert(result.error.find("instruction fetch") != std::string::npos);
     assert(result.error.find("500000") != std::string::npos);
@@ -3925,56 +3925,56 @@ void test_cpu_emulator_steps_and_runs_x64_code() {
     auto breakpoint_image = image;
     const std::uint8_t self_loop[] = {0xEB, 0xFE};
     std::copy(std::begin(self_loop), std::end(self_loop), breakpoint_image.bytes.begin() + 0x1000);
-    gandon::Emulator breakpoint_emulator(breakpoint_image);
+    caliper::Emulator breakpoint_emulator(breakpoint_image);
     assert(breakpoint_emulator.ready());
     breakpoint_emulator.add_breakpoint(breakpoint_image.entry_point);
     result = breakpoint_emulator.run(10, 0);
-    assert(result.stop == gandon::EmulationStop::Breakpoint);
+    assert(result.stop == caliper::EmulationStop::Breakpoint);
     assert(result.instructions_executed == 0 && result.program_counter == breakpoint_image.entry_point);
     result = breakpoint_emulator.step();
-    assert(result.stop == gandon::EmulationStop::Paused && result.instructions_executed == 1);
+    assert(result.stop == caliper::EmulationStop::Paused && result.instructions_executed == 1);
     result = breakpoint_emulator.run(10, 0);
-    assert(result.stop == gandon::EmulationStop::Breakpoint && result.instructions_executed == 0);
+    assert(result.stop == caliper::EmulationStop::Breakpoint && result.instructions_executed == 0);
     breakpoint_emulator.remove_breakpoint(breakpoint_image.entry_point);
     assert(!breakpoint_emulator.has_breakpoint(breakpoint_image.entry_point));
 
-    gandon::Emulator midrun_breakpoint_emulator(image);
+    caliper::Emulator midrun_breakpoint_emulator(image);
     assert(midrun_breakpoint_emulator.ready());
     midrun_breakpoint_emulator.add_breakpoint(image.entry_point + 7); // After the first 7-byte MOV.
     result = midrun_breakpoint_emulator.run(10, 0);
-    assert(result.stop == gandon::EmulationStop::Breakpoint);
+    assert(result.stop == caliper::EmulationStop::Breakpoint);
     assert(result.instructions_executed == 1 && result.program_counter == image.entry_point + 7);
 
     auto protected_image = image;
     const std::uint8_t write_read_only[] = {0xC6, 0x05, 0xF9, 0x0F, 0x00, 0x00, 0x01, 0xC3};
     std::copy(std::begin(write_read_only), std::end(write_read_only), protected_image.bytes.begin() + 0x1000);
     protected_image.sections[1].characteristics = 0x40000040u; // Read-only initialized data.
-    gandon::Emulator protected_emulator(protected_image);
+    caliper::Emulator protected_emulator(protected_image);
     assert(protected_emulator.ready());
     result = protected_emulator.run(10, 0);
-    assert(result.stop == gandon::EmulationStop::MemoryFault);
+    assert(result.stop == caliper::EmulationStop::MemoryFault);
     assert(result.error.find("write") != std::string::npos);
 
     auto runtime_code_image = image;
     runtime_code_image.sections[0].characteristics |= 0x80000000u;
-    gandon::Emulator runtime_code_emulator(runtime_code_image);
+    caliper::Emulator runtime_code_emulator(runtime_code_image);
     assert(runtime_code_emulator.ready());
     const std::uint8_t runtime_nop = 0x90;
     assert(runtime_code_emulator.write_memory(image.entry_point, &runtime_nop, sizeof(runtime_nop), error));
     result = runtime_code_emulator.step();
-    assert(result.stop == gandon::EmulationStop::Paused && result.instructions_executed == 1);
+    assert(result.stop == caliper::EmulationStop::Paused && result.instructions_executed == 1);
     assert(runtime_code_emulator.trace().size() == 1);
     assert(runtime_code_emulator.trace().front().byte_count == 1 &&
            runtime_code_emulator.trace().front().bytes[0] == runtime_nop);
-    const auto runtime_decoded = gandon::decode_x86_instruction(
+    const auto runtime_decoded = caliper::decode_x86_instruction(
         runtime_code_emulator.trace().front().bytes.data(),
         runtime_code_emulator.trace().front().byte_count,
         runtime_code_emulator.trace().front().address, true);
     assert(runtime_decoded && runtime_decoded->mnemonic == "nop");
 
     auto unsupported_image = image;
-    unsupported_image.architecture = gandon::MachineArchitecture::Other;
-    gandon::Emulator unsupported(unsupported_image);
+    unsupported_image.architecture = caliper::MachineArchitecture::Other;
+    caliper::Emulator unsupported(unsupported_image);
     assert(!unsupported.ready());
     assert(unsupported.error().find("architecture") != std::string::npos);
 #else
@@ -3984,9 +3984,9 @@ void test_cpu_emulator_steps_and_runs_x64_code() {
 }
 
 void test_x86_absolute_memory_operand_adds_data_xref() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X86;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X86;
     image.is_64_bit = false;
     image.image_base = 0x400000;
     image.entry_point = 0x401000;
@@ -4000,14 +4000,14 @@ void test_x86_absolute_memory_operand_adds_data_xref() {
     };
     std::copy(std::begin(code), std::end(code), image.bytes.begin() + 0x1000);
 
-    gandon::AnalysisDatabase analyzed(std::move(image));
+    caliper::AnalysisDatabase analyzed(std::move(image));
     analyzed.discover_basic_xrefs();
     assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) {
+        [](const caliper::Xref& xref) {
             return xref.from == 0x401000 && xref.to == 0x402000 && xref.kind == "data";
         }));
     assert(std::any_of(analyzed.xrefs().begin(), analyzed.xrefs().end(),
-        [](const gandon::Xref& xref) {
+        [](const caliper::Xref& xref) {
             return xref.from == 0x401005 && xref.to == 0x402000 && xref.kind == "offset";
         }));
 }
@@ -4024,13 +4024,13 @@ int main() {
     test_x64_il_lifter_memory_operands_and_rip_relative_lea();
     test_x64_il_lifter_stack_push_pop_and_leave();
     test_x64_il_lifter_fails_closed_for_unsupported_instructions();
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::ELF;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::ELF;
     image.image_base = 0x1000;
     image.bytes.resize(0x1000);
     image.sections.push_back({".text", 0, 0x1000, 0, 0x1000, 0x20000000});
 
-    gandon::AnalysisDatabase database(std::move(image));
+    caliper::AnalysisDatabase database(std::move(image));
     database.add_function({0x1100, "start", {}, {0x1200, 0x1300}, 0x1150});
     database.add_function({0x1200, "middle", {}, {0x1300}});
     database.add_function({0x1300, "target", {}, {}});

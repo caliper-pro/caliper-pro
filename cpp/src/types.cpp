@@ -1,11 +1,11 @@
-#include "gandon/types.hpp"
+#include "caliper/types.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <sstream>
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 // ---------------------------------------------------------------- tokens
@@ -616,4 +616,4 @@ enum WIN_ERROR { ERROR_SUCCESS = 0, ERROR_FILE_NOT_FOUND = 2, ERROR_PATH_NOT_FOU
 )TYPES";
 }
 
-} // namespace gandon
+} // namespace caliper

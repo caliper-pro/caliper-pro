@@ -1,4 +1,4 @@
-#include "gandon/rtti.hpp"
+#include "caliper/rtti.hpp"
 
 #include <algorithm>
 #include <string_view>
@@ -12,7 +12,7 @@
 #include <dbghelp.h>
 #endif
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 // Plain fallback for the common non-template case ("Name@Scope@Sub@@"): reverse
@@ -181,4 +181,4 @@ std::vector<RttiClass> recover_rtti(const BinaryImage& image) {
     return classes;
 }
 
-} // namespace gandon
+} // namespace caliper

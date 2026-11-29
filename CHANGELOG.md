@@ -1,27 +1,38 @@
+## 3.5.1 — Caliper-Pro rebrand, SSA multi-arch decompiler, IDA 9.5 Strings/Search, Quick Start & UI polish
+
+- Rebrand entire project, CMake targets, headers (`include/caliper`), resources (`assets/caliper.ico`, `about_art.png`, `quickstart_logo.png`), registry keys (`HKCU\Software\Caliper-Pro`), driver (`CaliperMemory`), MCP tooling (`caliper_mcp_server.py`), documentation, and landing page (`index.html`) from legacy naming to **Caliper-Pro**.
+- Add typed SSA microcode IR (`microcode.hpp` / `microcode.cpp`), native ARM32 and RISC-V instruction decoders (`decoder.cpp`), and unified SSA-backed decompilation across x86, x86-64, ARM32, ARM64, and RISC-V in C, C++, and C# modes.
+- Add IDA Pro 9.5-style `Strings` window (`Shift+F12`) and live `Search` (`Alt+T` / `Ctrl+T` / `F3`) with automatic Text View fallback when jumping to string/data addresses inside non-executable sections such as `.rdata`.
+- Persist the `CaliperMemory` driver setup prompt decision (`Yes` / `No`) in `HKCU\Software\Caliper-Pro\DriverSetupChoice` so declining does not re-prompt on every launch.
+- Add themed `About` (linking `https://caliper-pro.github.io/`) and `Caliper-Pro: Quick Start` startup dialogs with custom realistic embedded artwork, exact screen centering, hidden main host window during automatic startup, `Options -> Display Quick Start at Startup`, and recent-file history.
+- Polish desktop usability: auto-hide `Graph Overview` outside Graph View, launch main window maximized (`SW_SHOWMAXIMIZED`), and support `WM_DROPFILES` drag-and-drop binary loading (with UAC UIPI message filters and `RevokeDragDrop` on `RICHEDIT50W`).
+
+Validation: clean x64 Release build (`caliper_gui.exe`, CLI tools, test binaries) compiled with zero errors; `ctest -C Release` passed 6/6 (`caliper_list_search_tests`, `caliper_live_process_tests`, `caliper_core_tests`, `caliper_decompiler_tests`, `caliper_unpack_tests`, `caliper_mcp_tests`).
+
 ## 3.5 — Multi-language decompiler (C / C++ / C#), F5 chooser dialog, and RTTI reconstruction
 
-- Add selectable target language (`DecompileLanguage::C`, `DecompileLanguage::Cpp`, `DecompileLanguage::CSharp`) in `gandon::decompile_function` / `decompile_function_at`, CLI (`gandon_decompile --c | --cpp | --cs`), GUI (`Tools -> Decompiler Language` + editor context menu), and MCP (`gandon_decompile` `"language": "c" | "cpp" | "csharp"`).
+- Add selectable target language (`DecompileLanguage::C`, `DecompileLanguage::Cpp`, `DecompileLanguage::CSharp`) in `caliper::decompile_function` / `decompile_function_at`, CLI (`caliper_decompile --c | --cpp | --cs`), GUI (`Tools -> Decompiler Language` + editor context menu), and MCP (`caliper_decompile` `"language": "c" | "cpp" | "csharp"`).
 - Add IDA-style dark-themed modal `Decompile function` dialog on `F5` (`Decompile to C`, `Decompile to C++`, `Decompile to C#`) matching the workspace theme.
 - Add C++20 & C# pseudocode emitters: MSVC name demangling (`dbghelp`), RTTI vtable/method resolution (`this->Method(...)` / `this.Method(...)`), constructor vtable-store detection, `static_cast` / `reinterpret_cast` (C++), `public static unsafe` / `public unsafe` with C# scalar/pointer types (`byte`, `ushort`, `uint`, `ulong`, `long`, `nint`) and dot-qualified calls (C#).
 
-Validation: x64 Release GUI/CLI built with Capstone + Unicorn (`x86;aarch64`); CTest 5/5 passed (including `gandon_decompiler_tests` for C, C++, and C# modes and `gandon_mcp_tests`).
+Validation: x64 Release GUI/CLI built with Capstone + Unicorn (`x86;aarch64`); CTest 5/5 passed (including `caliper_decompiler_tests` for C, C++, and C# modes and `caliper_mcp_tests`).
 
 ## 3.4 — 38-tool MCP server, IDA-style debugger panels, PDB loader and Patch Manager
 
-- Expand the built-in Streamable HTTP MCP server from 25 to 38 `gandon_*` tools, adding Local Types (`gandon_list_types`, `gandon_define_type`, `gandon_set_prototype`), live debugger control (`gandon_dbg_status`, `gandon_dbg_regs`, `gandon_dbg_bp`, `gandon_dbg_step`, `gandon_dbg_read_mem`), Unicorn emulation (`gandon_emu_run`, `gandon_emu_regs`), PDB symbol loading (`gandon_load_pdb`), and patching (`gandon_list_patches`, `gandon_assemble_patch`).
+- Expand the built-in Streamable HTTP MCP server from 25 to 38 `caliper_*` tools, adding Local Types (`caliper_list_types`, `caliper_define_type`, `caliper_set_prototype`), live debugger control (`caliper_dbg_status`, `caliper_dbg_regs`, `caliper_dbg_bp`, `caliper_dbg_step`, `caliper_dbg_read_mem`), Unicorn emulation (`caliper_emu_run`, `caliper_emu_regs`), PDB symbol loading (`caliper_load_pdb`), and patching (`caliper_list_patches`, `caliper_assemble_patch`).
 - Add IDA-style debugging workflow: `Debugger -> Attach to Process...` (filterable `TH32CS_SNAPPROCESS` process picker, `DebugActiveProcess`, `DebugSetProcessKillOnExit(FALSE)`, initial attach break), `Detach from Process` (restores `0xCC` breakpoints and IAT hooks cleanly before `DebugActiveProcessStop`), and 4 live dockable panels (`Registers` with red highlighting on changed values + double-click register edit, `Stack`, `Modules`, `Threads`).
 - Improve static analysis, decompiler and `Hex View-1`: propagate prototype pointer-argument struct fields (`a1->field`) in pseudocode, click/jump on symbols and addresses in `Pseudocode-A`, inline ASCII and UTF-16LE string comments (`; L"..."`), and `Hex View-1` context menu actions (`Patch Bytes at Cursor...`, `Copy as C Array`, `Copy as Python Bytes`, `Copy as AOB Signature`).
 - Add Windows PDB symbol loader (`dbghelp`, `File -> Load PDB Symbols...` and automatic loading of adjacent `<binary>.pdb`), built-in mini-FLIRT CRT prologue matcher, and an interactive `Patch Manager` dialog (`Edit -> Patch Manager...`) with Jump, Undo Last, `.1337` x64dbg export, and Apply to File.
 
-Validation: x64 Release GUI/CLI built with Capstone + Unicorn (`x86;aarch64`); CTest 5/5 passed (38-tool `gandon_mcp_tests`); `gandon_types_tests` passed.
+Validation: x64 Release GUI/CLI built with Capstone + Unicorn (`x86;aarch64`); CTest 5/5 passed (38-tool `caliper_mcp_tests`); `caliper_types_tests` passed.
 
 ## 3.3 — IDA Pro 9.5 UI overhaul and built-in MCP server
 
 - Overhaul the native Win32 workspace with the IDA Pro 9.5 dark theme, closeable view tabs (`×` + middle-click), 4-pane owner-drawn status bar, dockable Functions panel enabled by default, register/pseudocode highlighting, double-click/Enter operand navigation, and interactive popups for XREFs (`X` / `Ctrl+J`), bookmarks (`Ctrl+M`), and segments (`Ctrl+Alt+S`), plus standard shortcuts (`G`, `F5`, `Tab`, `Space`, `Esc`, `Home`).
-- Integrate the fixed Streamable HTTP/1.1 + JSON-RPC 2.0 MCP server directly into `gandon_gui` (`Tools -> MCP Server (Built-in)`, port `8766`, 25 `gandon_*` tools, optional Bearer token auth, deadlock-free UI-thread marshalling and clean shutdown), disabling `gandon_mcp_plugin` by default.
-- Fix non-Unicorn (`#else`) fallback build in `Emulator::step_over` and add `gandon_mcp_tests` to CTest.
+- Integrate the fixed Streamable HTTP/1.1 + JSON-RPC 2.0 MCP server directly into `caliper_gui` (`Tools -> MCP Server (Built-in)`, port `8766`, 25 `caliper_*` tools, optional Bearer token auth, deadlock-free UI-thread marshalling and clean shutdown), disabling `caliper_mcp_plugin` by default.
+- Fix non-Unicorn (`#else`) fallback build in `Emulator::step_over` and add `caliper_mcp_tests` to CTest.
 
-Validation: x64 Release GUI/CLI built with Capstone + Unicorn (`x86;aarch64`); CTest 5/5 passed (including `gandon_mcp_tests`); `gandon_types_tests` passed.
+Validation: x64 Release GUI/CLI built with Capstone + Unicorn (`x86;aarch64`); CTest 5/5 passed (including `caliper_mcp_tests`); `caliper_types_tests` passed.
 
 ## 3.2 — live process tools and optional ScyllaHide
 
@@ -39,7 +50,7 @@ kernel loading have not been runtime-tested. Test signing is for development; se
 
 # Changelog
 
-All notable changes to Gandon-PRO are documented in this file.
+All notable changes to Caliper-Pro are documented in this file.
 
 ## [3.1] — 2026-10-17
 
@@ -48,10 +59,10 @@ All notable changes to Gandon-PRO are documented in this file.
 - Jump-table / `switch` recovery now collapses duplicate table slots to distinct
   successor blocks, so the control-flow graph gets one edge per real case and the
   log reports both the raw case count and the distinct-edge count.
-- Stack-frame analysis (`gandon::StackFrame`): detects the rbp/rsp frame base,
+- Stack-frame analysis (`caliper::StackFrame`): detects the rbp/rsp frame base,
   names `var_`/`arg_` slots, counts register arguments per ABI (MS x64 vs SysV,
   with shadow-space handling) and synthesises a function prototype. Exposed in the
-  listing/pseudocode and via `gandon_auto --frames`.
+  listing/pseudocode and via `caliper_auto --frames`.
 
 ### Decompiler
 
@@ -95,12 +106,12 @@ All notable changes to Gandon-PRO are documented in this file.
 
 ### Views (IDA parity)
 
-- Added Gandon View-A (graph), Gandon Text Listing, Pseudocode-A, XREFs,
+- Added Caliper View-A (graph), Caliper Text Listing, Pseudocode-A, XREFs,
   Debugger Win32, Hex View-1, Local Types, Imports, Exports, Strings,
   Resources, Symbols/Debug Info, Memory Map, Problems/Events and an
   experimental LLIL emulation view.
 - Rewrote all of these as proper IDA-style text renderers
-  (`gandon::IdaViews`): addresses as `.text:0000000140001000`, xref comments
+  (`caliper::IdaViews`): addresses as `.text:0000000140001000`, xref comments
   with ↑/↓ and p/j/r/o markers, symbolic operands, `offset`/`cs:` prefixes,
   stack-frame `var_`/`arg_` naming.
 - New IDA-style navigation band (coloured strip across the whole image) and
@@ -115,7 +126,7 @@ All notable changes to Gandon-PRO are documented in this file.
   tab to float it; right-click for Float / Dock left / right / bottom /
   Close.
 - Panel layout (sizes, docked area, floating position) is saved to
-  `%APPDATA%\Gandon-PRO\layout.ini` and restored on next launch.
+  `%APPDATA%\Caliper-Pro\layout.ini` and restored on next launch.
   View → Panels → "Reset panel layout" restores the defaults.
 - Converted the Functions window, the Python console, the Local Types
   editor and the new Diff window into dockable panels.
@@ -167,19 +178,19 @@ All notable changes to Gandon-PRO are documented in this file.
 - Added loading of IDA FLIRT `.pat` pattern files (`signatures\*.pat`
   next to the executable): leading-byte pattern plus FLIRT CRC16 over the
   bytes that follow, matching IDA's own matcher.
-- `gandon_auto --make-pat` generates a `.pat` from a binary's own named
+- `caliper_auto --make-pat` generates a `.pat` from a binary's own named
   functions; `--verify-pat` checks how well a pattern file re-identifies
   them.
 
 ### Binary diff
 
-- Added function-level binary diff (`gandon::diff_functions`): functions
+- Added function-level binary diff (`caliper::diff_functions`): functions
   are paired by name, by identical normalised instruction stream, by
   call-graph neighbours and finally by instruction-histogram similarity.
   Reported as identical / changed (with a similarity %) / added / removed.
   Available from Tools → "Diff Functions with Binary..." (opens a
   dockable Diff panel, colour-coded, double-click to jump) and as a
-  standalone `gandon_diff` CLI.
+  standalone `caliper_diff` CLI.
 
 ### Editing
 
@@ -242,7 +253,7 @@ All notable changes to Gandon-PRO are documented in this file.
 - Added NOP for the current block.
 - Added patched-file export and byte-change history.
 - Added patch Undo/Redo with `Ctrl+Z` and `Ctrl+Y`.
-- Added `Patch Function...` to Pseudocode-A, Gandon View-A, and Text Listing context menus.
+- Added `Patch Function...` to Pseudocode-A, Caliper View-A, and Text Listing context menus.
 - Function patching can NOP all decoded instructions or open the entry instruction editor.
 - Added `Patch Instruction...` to individual instruction context menus in all code views.
 - The selected instruction is assembled in place, padded with NOPs to its original size, and added to Undo/Redo.

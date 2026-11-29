@@ -1,7 +1,7 @@
-#include "gandon/ida_views.hpp"
+#include "caliper/ida_views.hpp"
 
-#include "gandon/image_tables.hpp"
-#include "gandon/stack_frame.hpp"
+#include "caliper/image_tables.hpp"
+#include "caliper/stack_frame.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 constexpr const char* kUp = "\xE2\x86\x91";   // ↑
@@ -1061,6 +1061,25 @@ std::string IdaViews::strings(std::size_t minimum_length, std::size_t max_rows) 
     return out.str();
 }
 
+std::vector<IdaViews::StringRow> IdaViews::string_rows(std::size_t minimum_length) const {
+    std::vector<StringRow> rows;
+    auto push_from = [&](const Impl& src) {
+        rows.reserve(src.string_table.size());
+        for (const auto& e : src.string_table) {
+            if (e.length < minimum_length) continue;
+            rows.push_back({e.address, e.length, e.wide, src.addr_text(e.address), e.text});
+        }
+    };
+    if (minimum_length >= 5) {
+        push_from(*impl_);
+    } else {
+        Impl copy(impl_->db, impl_->cfg);
+        copy.scan_strings(minimum_length);
+        push_from(copy);
+    }
+    return rows;
+}
+
 std::string IdaViews::resources() const {
     std::ostringstream out;
     out << pad("Resource", 56) << pad("RVA", 12) << pad("Size", 12) << "File offset\n" << std::string(100, '-') << '\n';
@@ -1153,4 +1172,4 @@ std::string IdaViews::problems(const std::vector<std::string>& debugger_events) 
     return out.str();
 }
 
-} // namespace gandon
+} // namespace caliper

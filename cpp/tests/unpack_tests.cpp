@@ -1,9 +1,9 @@
-#include "gandon/pe_dump.hpp"
-#include "gandon/vm_analysis.hpp"
-#include "gandon/dotnet.hpp"
-#include "gandon/rtti.hpp"
-#include "gandon/driver.hpp"
-#include "gandon/core.hpp"
+#include "caliper/pe_dump.hpp"
+#include "caliper/vm_analysis.hpp"
+#include "caliper/dotnet.hpp"
+#include "caliper/rtti.hpp"
+#include "caliper/driver.hpp"
+#include "caliper/core.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -56,7 +56,7 @@ std::vector<std::uint8_t> make_mem_pe(std::uint32_t file_align = 0x200) {
 
 void test_build_pe_from_memory_remaps_sections() {
     auto mem = make_mem_pe(0x200);
-    const auto r = gandon::pe_dump::build_pe_from_memory(mem);
+    const auto r = caliper::pe_dump::build_pe_from_memory(mem);
     assert(r.ok);
     const std::size_t opt = 0x80 + 24, sect = opt + 0xF0;
     assert(get32(r.bytes, opt + 36) == 0x1000);          // FileAlignment := SectionAlignment
@@ -75,7 +75,7 @@ void test_rebuild_imports_from_iat() {
         if (p == 0x7FF000002000ull) return "KERNEL32.dll!LoadLibraryA";
         return {};
     };
-    const auto r = gandon::pe_dump::rebuild_imports(mem, 0x140000000ull, resolve);
+    const auto r = caliper::pe_dump::rebuild_imports(mem, 0x140000000ull, resolve);
     assert(r.ok);
     assert(r.resolved == 2);
     assert(r.dll_count == 1);
@@ -91,9 +91,9 @@ void test_rebuild_imports_from_iat() {
 void test_vm_dispatch_detects_handler_table() {
     // Build an image whose .text has: lea rcx,[rip+table]; jmp [rcx+rax*8]; and a
     // handler table of 6 in-image pointers in a data area.
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x140000000ull;
     image.bytes.assign(0x3000, 0);
@@ -106,12 +106,12 @@ void test_vm_dispatch_detects_handler_table() {
             image.bytes[0x2000 + i * 8 + k] = static_cast<std::uint8_t>((0x140001100ull + i * 0x20) >> (8 * k));
 
     // Decoded instructions (bytes are irrelevant to the detector; it reads text).
-    std::vector<gandon::Instruction> insns;
-    gandon::Instruction lea; lea.address = 0x140001000ull; lea.size = 7; lea.mnemonic = "lea"; lea.operands = "rcx, [rip + 0xff9]"; // 0x140001007 + 0xff9 = 0x140002000
-    gandon::Instruction jmp; jmp.address = 0x140001007ull; jmp.size = 3; jmp.mnemonic = "jmp"; jmp.operands = "qword ptr [rcx + rax*8]";
+    std::vector<caliper::Instruction> insns;
+    caliper::Instruction lea; lea.address = 0x140001000ull; lea.size = 7; lea.mnemonic = "lea"; lea.operands = "rcx, [rip + 0xff9]"; // 0x140001007 + 0xff9 = 0x140002000
+    caliper::Instruction jmp; jmp.address = 0x140001007ull; jmp.size = 3; jmp.mnemonic = "jmp"; jmp.operands = "qword ptr [rcx + rax*8]";
     insns.push_back(lea); insns.push_back(jmp);
 
-    const auto vm = gandon::detect_vm_dispatch(image, 0x140001000ull, insns);
+    const auto vm = caliper::detect_vm_dispatch(image, 0x140001000ull, insns);
     assert(vm.found);
     assert(vm.table_va == table_va);
     assert(vm.scale == 8);
@@ -121,29 +121,29 @@ void test_vm_dispatch_detects_handler_table() {
 }
 
 void test_vm_dispatch_absent_on_plain_code() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x140000000ull;
     image.bytes.assign(0x2000, 0);
     image.sections.push_back({".text", 0x1000, 0x1000, 0x1000, 0x1000, 0x60000020});
-    std::vector<gandon::Instruction> insns;
-    gandon::Instruction add; add.address = 0x140001000ull; add.size = 3; add.mnemonic = "add"; add.operands = "rax, rbx";
-    gandon::Instruction ret; ret.address = 0x140001003ull; ret.size = 1; ret.mnemonic = "ret"; ret.operands = "";
+    std::vector<caliper::Instruction> insns;
+    caliper::Instruction add; add.address = 0x140001000ull; add.size = 3; add.mnemonic = "add"; add.operands = "rax, rbx";
+    caliper::Instruction ret; ret.address = 0x140001003ull; ret.size = 1; ret.mnemonic = "ret"; ret.operands = "";
     insns.push_back(add); insns.push_back(ret);
-    const auto vm = gandon::detect_vm_dispatch(image, 0x140001000ull, insns);
+    const auto vm = caliper::detect_vm_dispatch(image, 0x140001000ull, insns);
     assert(!vm.found);
     std::puts("vm dispatch absent on plain code: OK");
 }
 
 void test_detect_flattening() {
     // 8 jmps to distinct targets (8 blocks) + 5 more jmps to the dispatcher T.
-    std::vector<gandon::Instruction> insns;
+    std::vector<caliper::Instruction> insns;
     const std::uint64_t T = 0x140001000ull;
     const std::uint64_t others[7] = {0x140002000, 0x140003000, 0x140004000, 0x140005000, 0x140006000, 0x140007000, 0x140008000};
     auto jmp_to = [&](std::uint64_t a, std::uint64_t t) {
-        gandon::Instruction j; j.address = a; j.size = 5; j.mnemonic = "jmp";
+        caliper::Instruction j; j.address = a; j.size = 5; j.mnemonic = "jmp";
         char buf[32]; std::snprintf(buf, sizeof buf, "0x%llx", static_cast<unsigned long long>(t)); j.operands = buf;
         insns.push_back(j);
     };
@@ -151,8 +151,8 @@ void test_detect_flattening() {
     jmp_to(pc, T); pc += 5;
     for (auto o : others) { jmp_to(pc, o); pc += 5; }
     for (int i = 0; i < 5; ++i) { jmp_to(pc, T); pc += 5; }
-    gandon::BinaryImage image; image.architecture = gandon::MachineArchitecture::X64; image.is_64_bit = true;
-    const auto r = gandon::detect_flattening(image, 0x140010000ull, insns);
+    caliper::BinaryImage image; image.architecture = caliper::MachineArchitecture::X64; image.is_64_bit = true;
+    const auto r = caliper::detect_flattening(image, 0x140010000ull, insns);
     assert(r.flattened);
     assert(r.dispatcher == T);
     assert(r.dispatcher_in_degree == 6);
@@ -208,14 +208,14 @@ std::vector<std::uint8_t> make_dotnet_pe() {
 }
 
 void test_parse_dotnet() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.bytes = make_dotnet_pe();
     image.sections.push_back({".all", 0, static_cast<std::uint32_t>(image.bytes.size()), 0,
                               static_cast<std::uint32_t>(image.bytes.size()), 0x60000020});  // identity RVA->offset
-    const auto info = gandon::parse_dotnet(image);
+    const auto info = caliper::parse_dotnet(image);
     assert(info.is_dotnet);
     assert(info.il_only);
     assert(info.entry_point_token == 0x06000001);
@@ -227,24 +227,24 @@ void test_parse_dotnet() {
 }
 
 void test_parse_dotnet_native_is_rejected() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
     image.bytes = make_mem_pe();          // native PE, no COM directory
-    const auto info = gandon::parse_dotnet(image);
+    const auto info = caliper::parse_dotnet(image);
     assert(!info.is_dotnet);
     std::puts("parse .NET rejects native PE: OK");
 }
 
 void test_demangle_msvc_rtti_name() {
-    assert(gandon::demangle_msvc_rtti_name(".?AVWidget@@") == "Widget");
-    assert(gandon::demangle_msvc_rtti_name(".?AVWidget@ns@@") == "ns::Widget");
-    assert(gandon::demangle_msvc_rtti_name(".?AUPlain@@") == "Plain");
+    assert(caliper::demangle_msvc_rtti_name(".?AVWidget@@") == "Widget");
+    assert(caliper::demangle_msvc_rtti_name(".?AVWidget@ns@@") == "ns::Widget");
+    assert(caliper::demangle_msvc_rtti_name(".?AUPlain@@") == "Plain");
     std::puts("demangle MSVC RTTI name: OK");
 }
 
 void test_demangle_msvc_rtti_template_name() {
     // The real TypeDescriptor name for std::vector<int, std::allocator<int>>.
-    const auto out = gandon::demangle_msvc_rtti_name(".?AV?$vector@HV?$allocator@H@std@@@std@@");
+    const auto out = caliper::demangle_msvc_rtti_name(".?AV?$vector@HV?$allocator@H@std@@@std@@");
     // On Windows this goes through dbghelp's real demangler and should resolve
     // the template instead of leaving "?$" mangling markers in the result; on a
     // non-Windows build the plain fallback at least keeps the scope chain sane.
@@ -258,9 +258,9 @@ void test_demangle_msvc_rtti_template_name() {
 }
 
 void test_recover_rtti() {
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x140000000ull;
     image.bytes.assign(0x3000, 0);
@@ -277,7 +277,7 @@ void test_recover_rtti() {
     put64(b, 0x2400, image.image_base + 0x2100);
     put64(b, 0x2408, image.image_base + 0x1000);
     put64(b, 0x2410, image.image_base + 0x1008);
-    const auto classes = gandon::recover_rtti(image);
+    const auto classes = caliper::recover_rtti(image);
     assert(classes.size() == 1);
     assert(classes[0].name == "Widget");
     assert(classes[0].vtable_va == image.image_base + 0x2408);
@@ -301,16 +301,16 @@ void test_analyze_driver() {
     const std::uint8_t handler_code[] = {0x81, 0xFA, 0x03, 0x20, 0x22, 0x00, 0xC3};
     std::memcpy(bytes.data() + 0x1100, handler_code, sizeof handler_code);
 
-    gandon::BinaryImage image;
-    image.format = gandon::BinaryFormat::PE;
-    image.architecture = gandon::MachineArchitecture::X64;
+    caliper::BinaryImage image;
+    image.format = caliper::BinaryFormat::PE;
+    image.architecture = caliper::MachineArchitecture::X64;
     image.is_64_bit = true;
     image.image_base = 0x140000000ull;
     image.entry_point = 0x140001000ull;
     image.bytes = std::move(bytes);
     image.sections.push_back({".text", 0x1000, 0x1000, 0x1000, 0x1000, 0x60000020});
 
-    const auto info = gandon::analyze_driver(image);
+    const auto info = caliper::analyze_driver(image);
     assert(info.is_driver);
     assert(info.driver_entry == 0x140001000ull);
     bool has_devctl = false;

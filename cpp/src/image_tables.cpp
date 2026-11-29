@@ -1,11 +1,11 @@
-#include "gandon/image_tables.hpp"
+#include "caliper/image_tables.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <set>
 #include <unordered_map>
 
-namespace gandon {
+namespace caliper {
 namespace {
 std::uint16_t rd16(const BinaryImage& image, std::size_t offset) {
     return offset <= image.bytes.size() && image.bytes.size() - offset >= 2
@@ -235,4 +235,4 @@ std::optional<PdbInfo> parse_pdb_info(const BinaryImage& image) {
     return std::nullopt;
 }
 
-} // namespace gandon
+} // namespace caliper

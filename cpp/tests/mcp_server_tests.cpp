@@ -2,7 +2,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
-#include "gandon/mcp_server.hpp"
+#include "caliper/mcp_server.hpp"
 
 #include <cassert>
 #include <chrono>
@@ -107,12 +107,12 @@ int main() {
     bool info_called = false;
     bool renamed_called = false;
 
-    gandon::McpHostCallbacks cb;
+    caliper::McpHostCallbacks cb;
     cb.info_json = [&]() -> std::optional<std::string> {
         info_called = true;
         return std::string("{\"binary\":\"sample.exe\",\"arch\":\"x64\"}");
     };
-    cb.list_functions = []() -> std::vector<gandon::McpFunctionInfo> {
+    cb.list_functions = []() -> std::vector<caliper::McpFunctionInfo> {
         return {{0x140001000ull, "sub_140001000"}, {0x140001100ull, "main"}};
     };
     cb.resolve_address = [](const std::string& s) -> std::optional<std::uint64_t> {
@@ -142,10 +142,10 @@ int main() {
         return written > 0;
     };
 
-    gandon::McpServer server;
+    caliper::McpServer server;
     server.set_callbacks(cb);
 
-    gandon::McpServerConfig cfg;
+    caliper::McpServerConfig cfg;
     cfg.host = "127.0.0.1";
     cfg.port = kTestPort;
 
@@ -177,54 +177,54 @@ int main() {
     assert(init.headers.find("Mcp-Session-Id:") != std::string::npos);
     assert(init.body.find("2025-03-26") != std::string::npos);
 
-    // 5. tools/list must expose all 38 gandon_* tools
+    // 5. tools/list must expose all 38 caliper_* tools
     const auto list_body = post_json(kTestPort, "/mcp",
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}");
-    assert(count_occurrences(list_body, "\"name\":\"gandon_") == 38);
+    assert(count_occurrences(list_body, "\"name\":\"caliper_") == 38);
 
-    // 6. tools/call gandon_info, gandon_rename, and new type/dbg/emu/pdb/patch tools
+    // 6. tools/call caliper_info, caliper_rename, and new type/dbg/emu/pdb/patch tools
     const auto info_body = post_json(kTestPort, "/mcp",
         "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\","
-        "\"params\":{\"name\":\"gandon_info\",\"arguments\":{}}}");
+        "\"params\":{\"name\":\"caliper_info\",\"arguments\":{}}}");
     assert(info_called);
     assert(info_body.find("sample.exe") != std::string::npos);
 
     const auto ren_body = post_json(kTestPort, "/mcp",
         "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\","
-        "\"params\":{\"name\":\"gandon_rename\",\"arguments\":{\"address\":\"main\",\"name\":\"entry_fn\"}}}");
+        "\"params\":{\"name\":\"caliper_rename\",\"arguments\":{\"address\":\"main\",\"name\":\"entry_fn\"}}}");
     assert(renamed_called);
     assert(ren_body.find("entry_fn") != std::string::npos);
 
     const auto def_body = post_json(kTestPort, "/mcp",
         "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\","
-        "\"params\":{\"name\":\"gandon_define_type\",\"arguments\":{\"declaration\":\"struct Enemy { int hp; };\"}}}");
+        "\"params\":{\"name\":\"caliper_define_type\",\"arguments\":{\"declaration\":\"struct Enemy { int hp; };\"}}}");
     assert(type_defined);
     assert(def_body.find("defined") != std::string::npos);
 
     const auto dbg_body = post_json(kTestPort, "/mcp",
         "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\","
-        "\"params\":{\"name\":\"gandon_dbg_status\",\"arguments\":{}}}");
+        "\"params\":{\"name\":\"caliper_dbg_status\",\"arguments\":{}}}");
     assert(dbg_body.find("paused") != std::string::npos);
 
     const auto emu_body = post_json(kTestPort, "/mcp",
         "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\","
-        "\"params\":{\"name\":\"gandon_emu_run\",\"arguments\":{\"address\":\"main\",\"max_instructions\":100}}}");
+        "\"params\":{\"name\":\"caliper_emu_run\",\"arguments\":{\"address\":\"main\",\"max_instructions\":100}}}");
     assert(emu_body.find("returned") != std::string::npos);
 
     const auto pdb_body = post_json(kTestPort, "/mcp",
         "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\","
-        "\"params\":{\"name\":\"gandon_load_pdb\",\"arguments\":{}}}");
+        "\"params\":{\"name\":\"caliper_load_pdb\",\"arguments\":{}}}");
     assert(pdb_body.find("42") != std::string::npos);
 
     const auto asm_body = post_json(kTestPort, "/mcp",
         "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\","
-        "\"params\":{\"name\":\"gandon_assemble_patch\",\"arguments\":{\"address\":\"main\",\"assembly\":\"nop\"}}}");
+        "\"params\":{\"name\":\"caliper_assemble_patch\",\"arguments\":{\"address\":\"main\",\"assembly\":\"nop\"}}}");
     assert(asm_body.find("bytes_written") != std::string::npos);
 
     // 7. Batch JSON-RPC request
     const auto batch_body = post_json(kTestPort, "/",
         "[{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"ping\"},"
-        "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"gandon_list_functions\",\"arguments\":{}}}]");
+        "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"caliper_list_functions\",\"arguments\":{}}}]");
     assert(!batch_body.empty() && batch_body.front() == '[');
     assert(batch_body.find("sub_140001000") != std::string::npos);
 

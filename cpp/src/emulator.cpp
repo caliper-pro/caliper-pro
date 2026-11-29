@@ -1,4 +1,4 @@
-#include "gandon/emulator.hpp"
+#include "caliper/emulator.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
 #include <unicorn/unicorn.h>
 #include <unicorn/x86.h>
 #include <unicorn/arm64.h>
@@ -18,9 +18,9 @@
 #include <map>
 #endif
 
-namespace gandon {
+namespace caliper {
 
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
 namespace {
 std::uint16_t modeled_windows_stdcall_bytes(std::string name);
 }
@@ -75,7 +75,7 @@ struct Emulator::Impl {
     bool watchpoint_hit{false};
     bool watchpoint_write{false};
     std::uint64_t watchpoint_address{0};
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
     uc_engine* engine{nullptr};
     uc_hook code_hook{};
     uc_hook memory_access_hook{};
@@ -2517,7 +2517,7 @@ struct Emulator::Impl {
 };
 
 namespace {
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
 constexpr std::uint64_t kPageSize = 0x1000;
 constexpr std::uint64_t kMaxMappedImage = 512ull * 1024 * 1024;
 constexpr std::size_t kMaxEmulatedImports = 20000;
@@ -2731,7 +2731,7 @@ int zero_extending_parent_register(const std::string& name) {
 }
 
 Emulator::Emulator(const BinaryImage& image) : impl_(std::make_unique<Impl>()) {
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
     auto& self = *impl_;
     const bool arm64 = image.architecture == MachineArchitecture::ARM64;
     if (image.architecture != MachineArchitecture::Unknown && image.architecture != MachineArchitecture::X86 &&
@@ -2956,7 +2956,7 @@ const std::string& Emulator::standard_error() const noexcept {
 int Emulator::exit_code() const noexcept { return impl_ ? impl_->guest_exit_code : 0; }
 
 bool Emulator::set_register(const std::string& name, std::uint64_t value, std::string& error) {
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
     if (!ready()) { error = impl_->error; return false; }
     const auto id = register_id(impl_->is_64_bit, impl_->is_arm64, name);
     if (id == (impl_->is_arm64 ? UC_ARM64_REG_INVALID : UC_X86_REG_INVALID)) { error = "Unknown register for this architecture: " + name; return false; }
@@ -2977,7 +2977,7 @@ bool Emulator::set_register(const std::string& name, std::uint64_t value, std::s
 }
 
 bool Emulator::register_value(const std::string& name, std::uint64_t& value, std::string& error) const {
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
     if (!ready()) { error = impl_->error; return false; }
     const auto id = register_id(impl_->is_64_bit, impl_->is_arm64, name);
     if (id == (impl_->is_arm64 ? UC_ARM64_REG_INVALID : UC_X86_REG_INVALID)) { error = "Unknown register for this architecture: " + name; return false; }
@@ -2995,7 +2995,7 @@ bool Emulator::register_value(const std::string& name, std::uint64_t& value, std
 }
 
 bool Emulator::read_memory(std::uint64_t address, void* destination, std::size_t size, std::string& error) const {
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
     if (!ready()) { error = impl_->error; return false; }
     const auto status = uc_mem_read(impl_->engine, address, destination, size);
     if (status != UC_ERR_OK) { error = uc_strerror(status); return false; }
@@ -3006,7 +3006,7 @@ bool Emulator::read_memory(std::uint64_t address, void* destination, std::size_t
 }
 
 bool Emulator::write_memory(std::uint64_t address, const void* source, std::size_t size, std::string& error) {
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
     if (!ready()) { error = impl_->error; return false; }
     if (size && size > (std::numeric_limits<std::uint64_t>::max)() - address) {
         error = "Memory write range overflows the guest address space.";
@@ -3053,7 +3053,7 @@ bool Emulator::has_breakpoint(std::uint64_t address) const noexcept {
 }
 
 EmulationResult Emulator::step() {
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
     if (!ready()) return {EmulationStop::Error, 0, 0, impl_->error};
     if (impl_->guest_exited) return {EmulationStop::Exited, 0, impl_->guest_exit_pc, {}};
     std::uint64_t pc{};
@@ -3103,7 +3103,7 @@ EmulationResult Emulator::step() {
 
 EmulationResult Emulator::step_over(std::size_t instruction_limit, std::uint64_t timeout_microseconds) {
     if (!ready()) return {EmulationStop::Error, 0, 0, impl_ ? impl_->error : "Emulator is not initialized."};
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
     if (impl_->guest_exited) return {EmulationStop::Exited, 0, impl_->guest_exit_pc, {}};
     if (!instruction_limit) return {EmulationStop::InstructionLimit, 0, 0, {}};
 
@@ -3215,7 +3215,7 @@ EmulationResult Emulator::step_out(std::size_t instruction_limit, std::uint64_t 
 }
 
 EmulationResult Emulator::run(std::size_t instruction_limit, std::uint64_t timeout_microseconds) {
-#if defined(GANDON_HAS_UNICORN)
+#if defined(CALIPER_HAS_UNICORN)
     if (!ready()) return {EmulationStop::Error, 0, 0, impl_->error};
     if (impl_->guest_exited) return {EmulationStop::Exited, 0, impl_->guest_exit_pc, {}};
     if (!instruction_limit) return {EmulationStop::InstructionLimit, 0, 0, {}};
@@ -3319,4 +3319,4 @@ void Emulator::clear_trace() noexcept {
     impl_->memory_accesses_were_truncated = false;
 }
 
-} // namespace gandon
+} // namespace caliper

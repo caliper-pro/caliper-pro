@@ -1,12 +1,12 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include "gandon/driver_setup.hpp"
+#include "caliper/driver_setup.hpp"
 #include <windows.h>
 #include <winioctl.h>
 #include <wintrust.h>
 #include <softpub.h>
-#include "gandon/kernel_protocol.h"
+#include "caliper/kernel_protocol.h"
 #include <filesystem>
 #include <iterator>
 #include <exception>
@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace gandon {
+namespace caliper {
 namespace {
 struct ServiceHandle {
     SC_HANDLE value{};
@@ -29,7 +29,7 @@ std::wstring error_text(DWORD code) {
     return message + L" (" + std::to_wstring(code) + L")";
 }
 bool failure(HWND owner, const std::wstring& message) {
-    MessageBoxW(owner, message.c_str(), L"GandonMemory — драйвер не подключён", MB_OK | MB_ICONWARNING);
+    MessageBoxW(owner, message.c_str(), L"CaliperMemory — драйвер не подключён", MB_OK | MB_ICONWARNING);
     return false;
 }
 bool verify_image(const std::filesystem::path& path) {
@@ -55,24 +55,66 @@ std::wstring normalized_image(std::wstring value) {
     if (value.size() >= 2 && value.front() == L'"' && value.back() == L'"') value = value.substr(1, value.size() - 2);
     return std::filesystem::path(value).lexically_normal().wstring();
 }
+DWORD load_driver_choice() {
+    DWORD value = 0, size = sizeof(value);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Caliper-Pro", L"DriverSetupChoice",
+                     RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS) {
+        return value;
+    }
+    return 0;
+}
+void save_driver_choice(DWORD value) {
+    HKEY key{};
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Caliper-Pro", 0, nullptr, 0,
+                        KEY_SET_VALUE, nullptr, &key, nullptr) == ERROR_SUCCESS) {
+        RegSetValueExW(key, L"DriverSetupChoice", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&value), sizeof(value));
+        RegCloseKey(key);
+    }
+}
+bool try_start_existing_service() {
+    if (device_available()) return true;
+    ServiceHandle manager{OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)};
+    if (!manager.value) return false;
+    ServiceHandle service{OpenServiceW(manager.value, L"CaliperMemory", SERVICE_QUERY_STATUS | SERVICE_START)};
+    if (!service.value) return false;
+    StartServiceW(service.value, 0, nullptr);
+    for (unsigned attempt = 0; attempt != 20; ++attempt) {
+        if (device_available()) return true;
+        SERVICE_STATUS_PROCESS status{}; DWORD count{};
+        if (!QueryServiceStatusEx(service.value, SC_STATUS_PROCESS_INFO, reinterpret_cast<LPBYTE>(&status), sizeof(status), &count) ||
+            status.dwCurrentState != SERVICE_START_PENDING) break;
+        Sleep(100);
+    }
+    return device_available();
+}
 }
 bool offer_memory_driver_setup(void* owner_pointer) {
     const auto owner = static_cast<HWND>(owner_pointer);
+    const DWORD saved = load_driver_choice();
+    if (saved == 2) return false;
+    if (saved == 1) return try_start_existing_service();
+
     const auto answer = MessageBoxW(owner,
-        L"Установить и запустить драйвер GandonMemory?\r\n\r\n"
+        L"Установить и запустить драйвер CaliperMemory?\r\n\r\n"
         L"Он даёт дополнительный канал чтения памяти живого процесса для pointer-scan и дампа структур. "
         L"Права доступа к процессу сохраняются. Драйвер не скрывает отладчик на уровне ядра.\r\n\r\n"
         L"Без драйвера эти функции работают через обычный ReadProcessMemory; анализ файлов тоже доступен.\r\n\r\n"
         L"При выборе «Да» будет проверена подпись, создана служба с ручным запуском и запущен драйвер. "
-        L"Нужен файл drivers\\GandonMemory.sys рядом с программой с допустимой для Windows подписью. "
+        L"Нужен файл drivers\\CaliperMemory.sys рядом с программой с допустимой для Windows подписью. "
         L"Если драйвер уже установлен, программа попробует подключиться к нему.\r\n\r\n"
         L"Для нашего драйвера с тестовой подписью: отключите Secure Boot в UEFI/BIOS, "
         L"установите тестовый сертификат и включите тестовый режим Windows (testsigning), затем перезагрузите компьютер. "
         L"Одного отключения Secure Boot недостаточно. Если включён BitLocker, заранее сохраните ключ восстановления.\r\n\r\n"
         L"«Нет» — продолжить без установки и запуска драйвера.",
-        L"Gandon-PRO — дополнительный драйвер", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION);
-    if (answer != IDYES) return false;
-    if (device_available()) return true;
+        L"Caliper-Pro — дополнительный драйвер", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION);
+    if (answer != IDYES) {
+        save_driver_choice(2);
+        return false;
+    }
+    if (device_available()) {
+        save_driver_choice(1);
+        return true;
+    }
 
     try {
         wchar_t exe[32768]{};
@@ -84,11 +126,11 @@ bool offer_memory_driver_setup(void* owner_pointer) {
         wchar_t system_directory[MAX_PATH]{};
         const auto system_length = GetSystemDirectoryW(system_directory, MAX_PATH);
         if (!system_length || system_length >= MAX_PATH) return failure(owner, L"Не удалось определить системную папку Windows.");
-        const auto source = std::filesystem::path(exe).parent_path() / L"drivers" / L"GandonMemory.sys";
-        const auto installed = std::filesystem::path(system_directory) / L"drivers" / L"GandonMemory.sys";
+        const auto source = std::filesystem::path(exe).parent_path() / L"drivers" / L"CaliperMemory.sys";
+        const auto installed = std::filesystem::path(system_directory) / L"drivers" / L"CaliperMemory.sys";
         ServiceHandle manager{OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)};
         if (!manager.value) return failure(owner, L"Не удалось открыть диспетчер служб.\r\n" + error_text(GetLastError()));
-        ServiceHandle service{OpenServiceW(manager.value, L"GandonMemory", SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS | SERVICE_START)};
+        ServiceHandle service{OpenServiceW(manager.value, L"CaliperMemory", SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS | SERVICE_START)};
         bool created_service = false, copied_image = false;
         if (!service.value) {
             const auto open_error = GetLastError();
@@ -106,7 +148,7 @@ bool offer_memory_driver_setup(void* owner_pointer) {
                 return failure(owner, L"Системная копия драйвера не прошла проверку подписи.");
             }
             const auto quoted = L"\"" + installed.wstring() + L"\"";
-            service.value = CreateServiceW(manager.value, L"GandonMemory", L"GandonMemory live-memory reader",
+            service.value = CreateServiceW(manager.value, L"CaliperMemory", L"CaliperMemory live-memory reader",
                 SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG | DELETE, SERVICE_KERNEL_DRIVER,
                 SERVICE_DEMAND_START, SERVICE_ERROR_NORMAL, quoted.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr);
             if (!service.value) {
@@ -126,7 +168,7 @@ bool offer_memory_driver_setup(void* owner_pointer) {
         if (!QueryServiceConfigW(service.value, config, needed, &needed) || config->dwServiceType != SERVICE_KERNEL_DRIVER ||
             _wcsicmp(normalized_image(config->lpBinaryPathName).c_str(), installed.lexically_normal().c_str()) != 0) {
             if (created_service) { DeleteService(service.value); if (copied_image) DeleteFileW(installed.c_str()); }
-            return failure(owner, L"Имя GandonMemory занято другой конфигурацией службы. Она не была изменена.");
+            return failure(owner, L"Имя CaliperMemory занято другой конфигурацией службы. Она не была изменена.");
         }
         if (!verify_image(installed)) {
             if (created_service) { DeleteService(service.value); if (copied_image) DeleteFileW(installed.c_str()); }
@@ -144,7 +186,7 @@ bool offer_memory_driver_setup(void* owner_pointer) {
         }
         // A newly started service may briefly be START_PENDING.
         for (unsigned attempt = 0; attempt != 20; ++attempt) {
-            if (device_available()) return true;
+            if (device_available()) { save_driver_choice(1); return true; }
             SERVICE_STATUS_PROCESS status{}; DWORD count{};
             if (!QueryServiceStatusEx(service.value, SC_STATUS_PROCESS_INFO, reinterpret_cast<LPBYTE>(&status), sizeof(status), &count) || status.dwCurrentState != SERVICE_START_PENDING) break;
             Sleep(100);
@@ -159,4 +201,4 @@ bool offer_memory_driver_setup(void* owner_pointer) {
         return failure(owner, L"Драйвер не отвечает ожидаемой версии протокола. Kernel-режим не включён.");
     } catch (const std::exception&) { return failure(owner, L"Не удалось подготовить установку драйвера. Программа продолжит работу через ReadProcessMemory."); }
 }
-} // namespace gandon
+} // namespace caliper

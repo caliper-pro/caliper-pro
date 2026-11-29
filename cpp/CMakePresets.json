@@ -14,8 +14,8 @@
       "binaryDir": "${sourceDir}/build-local",
       "cacheVariables": {
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build-local/install",
-        "GANDON_BUILD_EXAMPLE_PLUGIN": "ON",
-        "GANDON_FETCH_UNICORN": "ON"
+        "CALIPER_BUILD_EXAMPLE_PLUGIN": "ON",
+        "CALIPER_FETCH_UNICORN": "ON"
       }
     }
   ],

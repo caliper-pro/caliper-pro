@@ -1,8 +1,8 @@
-"""Native-friendly Gandon-PRO Python plugin example.
+"""Native-friendly Caliper-Pro Python plugin example.
 
 The Win32 host understands the small stdout protocol:
-  action=<menu title> during --gandon-load
-  status=<message> or navigate=<address> during --gandon-action
+  action=<menu title> during --caliper-load
+  status=<message> or navigate=<address> during --caliper-action
 """
 
 import argparse
@@ -11,17 +11,17 @@ import os
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--gandon-load", action="store_true")
-    parser.add_argument("--gandon-action")
+    parser.add_argument("--caliper-load", action="store_true")
+    parser.add_argument("--caliper-action")
     parser.add_argument("--binary", default="")
     parser.add_argument("--address", default="0x0")
     args = parser.parse_args()
 
-    if args.gandon_load:
+    if args.caliper_load:
         print("action=Binary Summary")
         return
 
-    if args.gandon_action == "Binary Summary":
+    if args.caliper_action == "Binary Summary":
         if not args.binary:
             print("status=No binary is loaded.")
             return

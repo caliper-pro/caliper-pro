@@ -1,4 +1,4 @@
-#include "gandon/mcp_server.hpp"
+#include "caliper/mcp_server.hpp"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -26,10 +26,10 @@
 
 #pragma comment(lib, "ws2_32.lib")
 
-namespace gandon {
+namespace caliper {
 namespace {
 
-constexpr const char* kServerName = "gandon-pro";
+constexpr const char* kServerName = "caliper-pro";
 constexpr const char* kServerVersion = "2.0.0";
 constexpr const char* kDefaultProtocolVersion = "2025-03-26";
 
@@ -742,44 +742,44 @@ struct McpServer::Impl {
     }
 
     std::string call_tool(const std::string& name, const JsonValue& args) {
-        if (name == "gandon_info") return tool_info(args);
-        if (name == "gandon_resolve_address") return tool_resolve(args);
-        if (name == "gandon_list_functions") return tool_functions(args);
-        if (name == "gandon_disasm") return tool_disasm(args);
-        if (name == "gandon_listing") return tool_listing(args);
-        if (name == "gandon_decompile") return tool_decompile(args);
-        if (name == "gandon_decompile_to_file") return tool_decompile_to_file(args);
-        if (name == "gandon_xrefs") return tool_xrefs(args);
-        if (name == "gandon_strings") return tool_strings(args);
-        if (name == "gandon_imports") return tool_imports(args);
-        if (name == "gandon_exports") return tool_exports(args);
-        if (name == "gandon_resources") return tool_resources(args);
-        if (name == "gandon_segments") return tool_segments(args);
-        if (name == "gandon_hex") return tool_hex(args);
-        if (name == "gandon_search_bytes") return tool_search_bytes(args);
-        if (name == "gandon_search_text") return tool_search_text(args);
-        if (name == "gandon_auto_analysis") return tool_auto_analysis(args);
-        if (name == "gandon_analysis_status") return analysis_state_json();
-        if (name == "gandon_analysis_wait") return tool_analysis_wait(args);
-        if (name == "gandon_rename") return tool_rename(args);
-        if (name == "gandon_add_comment") return tool_comment(args);
-        if (name == "gandon_patch_bytes") return tool_patch(args);
-        if (name == "gandon_navigate") return tool_navigate(args);
-        if (name == "gandon_save_database") return tool_save_database(args);
-        if (name == "gandon_load_database") return tool_load_database(args);
-        if (name == "gandon_list_types") return tool_list_types(args);
-        if (name == "gandon_define_type") return tool_define_type(args);
-        if (name == "gandon_set_prototype") return tool_set_prototype(args);
-        if (name == "gandon_dbg_status") return tool_dbg_status(args);
-        if (name == "gandon_dbg_regs") return tool_dbg_regs(args);
-        if (name == "gandon_dbg_bp") return tool_dbg_bp(args);
-        if (name == "gandon_dbg_step") return tool_dbg_step(args);
-        if (name == "gandon_dbg_read_mem") return tool_dbg_read_mem(args);
-        if (name == "gandon_emu_run") return tool_emu_run(args);
-        if (name == "gandon_emu_regs") return tool_emu_regs(args);
-        if (name == "gandon_load_pdb") return tool_load_pdb(args);
-        if (name == "gandon_list_patches") return tool_list_patches(args);
-        if (name == "gandon_assemble_patch") return tool_assemble_patch(args);
+        if (name == "caliper_info") return tool_info(args);
+        if (name == "caliper_resolve_address") return tool_resolve(args);
+        if (name == "caliper_list_functions") return tool_functions(args);
+        if (name == "caliper_disasm") return tool_disasm(args);
+        if (name == "caliper_listing") return tool_listing(args);
+        if (name == "caliper_decompile") return tool_decompile(args);
+        if (name == "caliper_decompile_to_file") return tool_decompile_to_file(args);
+        if (name == "caliper_xrefs") return tool_xrefs(args);
+        if (name == "caliper_strings") return tool_strings(args);
+        if (name == "caliper_imports") return tool_imports(args);
+        if (name == "caliper_exports") return tool_exports(args);
+        if (name == "caliper_resources") return tool_resources(args);
+        if (name == "caliper_segments") return tool_segments(args);
+        if (name == "caliper_hex") return tool_hex(args);
+        if (name == "caliper_search_bytes") return tool_search_bytes(args);
+        if (name == "caliper_search_text") return tool_search_text(args);
+        if (name == "caliper_auto_analysis") return tool_auto_analysis(args);
+        if (name == "caliper_analysis_status") return analysis_state_json();
+        if (name == "caliper_analysis_wait") return tool_analysis_wait(args);
+        if (name == "caliper_rename") return tool_rename(args);
+        if (name == "caliper_add_comment") return tool_comment(args);
+        if (name == "caliper_patch_bytes") return tool_patch(args);
+        if (name == "caliper_navigate") return tool_navigate(args);
+        if (name == "caliper_save_database") return tool_save_database(args);
+        if (name == "caliper_load_database") return tool_load_database(args);
+        if (name == "caliper_list_types") return tool_list_types(args);
+        if (name == "caliper_define_type") return tool_define_type(args);
+        if (name == "caliper_set_prototype") return tool_set_prototype(args);
+        if (name == "caliper_dbg_status") return tool_dbg_status(args);
+        if (name == "caliper_dbg_regs") return tool_dbg_regs(args);
+        if (name == "caliper_dbg_bp") return tool_dbg_bp(args);
+        if (name == "caliper_dbg_step") return tool_dbg_step(args);
+        if (name == "caliper_dbg_read_mem") return tool_dbg_read_mem(args);
+        if (name == "caliper_emu_run") return tool_emu_run(args);
+        if (name == "caliper_emu_regs") return tool_emu_regs(args);
+        if (name == "caliper_load_pdb") return tool_load_pdb(args);
+        if (name == "caliper_list_patches") return tool_list_patches(args);
+        if (name == "caliper_assemble_patch") return tool_assemble_patch(args);
         throw ToolError("Unknown tool: " + name);
     }
 
@@ -788,44 +788,44 @@ struct McpServer::Impl {
             "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\",\"description\":\"Hex/decimal address, function/import/export name, or renamed label.\"}},\"required\":[\"address\"]}";
         struct Spec { const char* name; const char* desc; const char* schema; };
         static const Spec specs[] = {
-            {"gandon_info", "Live binary info: format, architecture, entry point, sections, function/xref counts.", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_resolve_address", "Resolve a name/label/hex/decimal text to an address.", kAddrSchema},
-            {"gandon_list_functions", "List discovered functions (start, name), paginated with offset/limit.", "{\"type\":\"object\",\"properties\":{\"offset\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\"}}}"},
-            {"gandon_disasm", "Disassemble instructions starting at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\"}},\"required\":[\"address\"]}"},
-            {"gandon_listing", "Full IDA-style text listing of the function containing an address.", kAddrSchema},
-            {"gandon_decompile", "Decompile one function (x86/x64) to C, C++, or C# pseudocode.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"address_comments\":{\"type\":\"boolean\"},\"language\":{\"type\":\"string\",\"enum\":[\"c\",\"cpp\",\"csharp\"]}},\"required\":[\"address\"]}"},
-            {"gandon_decompile_to_file", "Decompile a range of functions directly to a file on disk.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"offset\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\"},\"address_comments\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}"},
-            {"gandon_xrefs", "Cross-references to, from, or both for an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"direction\":{\"type\":\"string\",\"enum\":[\"to\",\"from\",\"both\"]}},\"required\":[\"address\"]}"},
-            {"gandon_strings", "Strings embedded in the binary.", "{\"type\":\"object\",\"properties\":{\"min_length\":{\"type\":\"integer\"}}}"},
-            {"gandon_imports", "Imported functions.", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_exports", "Exported functions.", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_resources", "PE resource directory as text.", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_segments", "Memory segments/sections overview.", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_hex", "Hex dump starting at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"rows\":{\"type\":\"integer\"}},\"required\":[\"address\"]}"},
-            {"gandon_search_bytes", "Search the open binary for a byte pattern ('??' wildcard).", "{\"type\":\"object\",\"properties\":{\"pattern\":{\"type\":\"string\"}},\"required\":[\"pattern\"]}"},
-            {"gandon_search_text", "Search the open binary for an ASCII substring.", "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}"},
-            {"gandon_auto_analysis", "Run recursive-descent auto-analysis (supports async:true).", "{\"type\":\"object\",\"properties\":{\"async\":{\"type\":\"boolean\"}}}"},
-            {"gandon_analysis_status", "Non-blocking status check for async auto-analysis.", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_analysis_wait", "Wait up to timeout_seconds for async auto-analysis.", "{\"type\":\"object\",\"properties\":{\"timeout_seconds\":{\"type\":\"integer\"}}}"},
-            {"gandon_rename", "Rename a function or label in the live database.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"}},\"required\":[\"address\",\"name\"]}"},
-            {"gandon_add_comment", "Set a comment at an address in the live database.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"comment\":{\"type\":\"string\"}},\"required\":[\"address\"]}"},
-            {"gandon_patch_bytes", "Patch bytes in the live session (space-separated hex, e.g. '90 90').", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"bytes\":{\"type\":\"string\"}},\"required\":[\"address\",\"bytes\"]}"},
-            {"gandon_navigate", "Jump the GUI view to an address.", kAddrSchema},
-            {"gandon_save_database", "Save the live session to a .gnd database file.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}"},
-            {"gandon_load_database", "Load a .gnd database file into the live session.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}"},
-            {"gandon_list_types", "List all local C structs, unions, enums, and typedefs.", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_define_type", "Parse and add C struct/union/enum/typedef declarations to Local Types.", "{\"type\":\"object\",\"properties\":{\"declaration\":{\"type\":\"string\"}},\"required\":[\"declaration\"]}"},
-            {"gandon_set_prototype", "Set a C function prototype at an address (used for decompiler type propagation).", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"prototype\":{\"type\":\"string\"}},\"required\":[\"address\",\"prototype\"]}"},
-            {"gandon_dbg_status", "Return live Win32 debugger state (attached PID, thread ID, paused status, RIP).", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_dbg_regs", "Read live CPU registers from the active debugged thread.", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_dbg_bp", "Set or remove a software breakpoint at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"enable\":{\"type\":\"boolean\"}},\"required\":[\"address\"]}"},
-            {"gandon_dbg_step", "Single-step the paused debugged process (over:true for step-over).", "{\"type\":\"object\",\"properties\":{\"over\":{\"type\":\"boolean\"}}}"},
-            {"gandon_dbg_read_mem", "Read live process memory bytes as hex from the debugged process.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"size\":{\"type\":\"integer\"}},\"required\":[\"address\"]}"},
-            {"gandon_emu_run", "Run Unicorn CPU emulation starting at an address for up to max_instructions.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"max_instructions\":{\"type\":\"integer\"}},\"required\":[\"address\"]}"},
-            {"gandon_emu_regs", "Read current Unicorn emulator CPU registers.", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_load_pdb", "Load Windows PDB symbols (explicit path or auto-discovered adjacent .pdb).", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}}}"},
-            {"gandon_list_patches", "List all applied byte patches in the current session.", "{\"type\":\"object\",\"properties\":{}}"},
-            {"gandon_assemble_patch", "Assemble an instruction (e.g. 'nop', 'mov eax, 1') and patch it at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"assembly\":{\"type\":\"string\"}},\"required\":[\"address\",\"assembly\"]}"}
+            {"caliper_info", "Live binary info: format, architecture, entry point, sections, function/xref counts.", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_resolve_address", "Resolve a name/label/hex/decimal text to an address.", kAddrSchema},
+            {"caliper_list_functions", "List discovered functions (start, name), paginated with offset/limit.", "{\"type\":\"object\",\"properties\":{\"offset\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\"}}}"},
+            {"caliper_disasm", "Disassemble instructions starting at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\"}},\"required\":[\"address\"]}"},
+            {"caliper_listing", "Full IDA-style text listing of the function containing an address.", kAddrSchema},
+            {"caliper_decompile", "Decompile one function (x86/x64) to C, C++, or C# pseudocode.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"address_comments\":{\"type\":\"boolean\"},\"language\":{\"type\":\"string\",\"enum\":[\"c\",\"cpp\",\"csharp\"]}},\"required\":[\"address\"]}"},
+            {"caliper_decompile_to_file", "Decompile a range of functions directly to a file on disk.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"offset\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\"},\"address_comments\":{\"type\":\"boolean\"}},\"required\":[\"path\"]}"},
+            {"caliper_xrefs", "Cross-references to, from, or both for an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"direction\":{\"type\":\"string\",\"enum\":[\"to\",\"from\",\"both\"]}},\"required\":[\"address\"]}"},
+            {"caliper_strings", "Strings embedded in the binary.", "{\"type\":\"object\",\"properties\":{\"min_length\":{\"type\":\"integer\"}}}"},
+            {"caliper_imports", "Imported functions.", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_exports", "Exported functions.", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_resources", "PE resource directory as text.", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_segments", "Memory segments/sections overview.", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_hex", "Hex dump starting at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"rows\":{\"type\":\"integer\"}},\"required\":[\"address\"]}"},
+            {"caliper_search_bytes", "Search the open binary for a byte pattern ('??' wildcard).", "{\"type\":\"object\",\"properties\":{\"pattern\":{\"type\":\"string\"}},\"required\":[\"pattern\"]}"},
+            {"caliper_search_text", "Search the open binary for an ASCII substring.", "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}"},
+            {"caliper_auto_analysis", "Run recursive-descent auto-analysis (supports async:true).", "{\"type\":\"object\",\"properties\":{\"async\":{\"type\":\"boolean\"}}}"},
+            {"caliper_analysis_status", "Non-blocking status check for async auto-analysis.", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_analysis_wait", "Wait up to timeout_seconds for async auto-analysis.", "{\"type\":\"object\",\"properties\":{\"timeout_seconds\":{\"type\":\"integer\"}}}"},
+            {"caliper_rename", "Rename a function or label in the live database.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"}},\"required\":[\"address\",\"name\"]}"},
+            {"caliper_add_comment", "Set a comment at an address in the live database.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"comment\":{\"type\":\"string\"}},\"required\":[\"address\"]}"},
+            {"caliper_patch_bytes", "Patch bytes in the live session (space-separated hex, e.g. '90 90').", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"bytes\":{\"type\":\"string\"}},\"required\":[\"address\",\"bytes\"]}"},
+            {"caliper_navigate", "Jump the GUI view to an address.", kAddrSchema},
+            {"caliper_save_database", "Save the live session to a .gnd database file.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}"},
+            {"caliper_load_database", "Load a .gnd database file into the live session.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}"},
+            {"caliper_list_types", "List all local C structs, unions, enums, and typedefs.", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_define_type", "Parse and add C struct/union/enum/typedef declarations to Local Types.", "{\"type\":\"object\",\"properties\":{\"declaration\":{\"type\":\"string\"}},\"required\":[\"declaration\"]}"},
+            {"caliper_set_prototype", "Set a C function prototype at an address (used for decompiler type propagation).", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"prototype\":{\"type\":\"string\"}},\"required\":[\"address\",\"prototype\"]}"},
+            {"caliper_dbg_status", "Return live Win32 debugger state (attached PID, thread ID, paused status, RIP).", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_dbg_regs", "Read live CPU registers from the active debugged thread.", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_dbg_bp", "Set or remove a software breakpoint at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"enable\":{\"type\":\"boolean\"}},\"required\":[\"address\"]}"},
+            {"caliper_dbg_step", "Single-step the paused debugged process (over:true for step-over).", "{\"type\":\"object\",\"properties\":{\"over\":{\"type\":\"boolean\"}}}"},
+            {"caliper_dbg_read_mem", "Read live process memory bytes as hex from the debugged process.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"size\":{\"type\":\"integer\"}},\"required\":[\"address\"]}"},
+            {"caliper_emu_run", "Run Unicorn CPU emulation starting at an address for up to max_instructions.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"max_instructions\":{\"type\":\"integer\"}},\"required\":[\"address\"]}"},
+            {"caliper_emu_regs", "Read current Unicorn emulator CPU registers.", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_load_pdb", "Load Windows PDB symbols (explicit path or auto-discovered adjacent .pdb).", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}}}"},
+            {"caliper_list_patches", "List all applied byte patches in the current session.", "{\"type\":\"object\",\"properties\":{}}"},
+            {"caliper_assemble_patch", "Assemble an instruction (e.g. 'nop', 'mov eax, 1') and patch it at an address.", "{\"type\":\"object\",\"properties\":{\"address\":{\"type\":\"string\"},\"assembly\":{\"type\":\"string\"}},\"required\":[\"address\",\"assembly\"]}"}
         };
         std::ostringstream out;
         out << '[';
@@ -1175,4 +1175,4 @@ std::string McpServer::endpoint_url() const {
 }
 unsigned McpServer::requests_served() const { return impl_->requests_served.load(); }
 
-} // namespace gandon
+} // namespace caliper

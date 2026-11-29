@@ -1,4 +1,4 @@
-#include "gandon/binary_diff.hpp"
+#include "caliper/binary_diff.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -8,7 +8,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 struct Features {
@@ -237,4 +237,4 @@ FunctionDiffResult diff_functions(const AnalysisDatabase& a, const AnalysisDatab
     return result;
 }
 
-} // namespace gandon
+} // namespace caliper

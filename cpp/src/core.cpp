@@ -1,4 +1,4 @@
-#include "gandon/core.hpp"
+#include "caliper/core.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,7 +14,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace gandon {
+namespace caliper {
 
 namespace {
 std::string sub_name(std::uint64_t address) {
@@ -1593,4 +1593,4 @@ bool AnalysisDatabase::replace_file_bytes(std::size_t offset, const std::vector<
     return true;
 }
 
-} // namespace gandon
+} // namespace caliper

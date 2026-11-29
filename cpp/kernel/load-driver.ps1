@@ -1,9 +1,9 @@
-param([string]$Image = (Join-Path $PSScriptRoot 'out\GandonMemory.sys'), [switch]$Unload)
+param([string]$Image = (Join-Path $PSScriptRoot 'out\CaliperMemory.sys'), [switch]$Unload)
 $ErrorActionPreference = 'Stop'
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run this script in an elevated PowerShell session. No changes were made.' }
 $Image = (Resolve-Path -LiteralPath $Image).Path
-$name = 'GandonMemory'
+$name = 'CaliperMemory'
 $existing = Get-CimInstance Win32_SystemDriver -Filter "Name='$name'" -ErrorAction SilentlyContinue
 if ($existing -and $existing.PathName.Trim('"') -ne $Image) { throw 'A different driver already uses this service name; refusing to replace it.' }
 if ($Unload) {

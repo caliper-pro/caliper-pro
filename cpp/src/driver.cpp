@@ -1,4 +1,4 @@
-#include "gandon/driver.hpp"
+#include "caliper/driver.hpp"
 
 #include <algorithm>
 #include <array>
@@ -7,7 +7,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 std::uint16_t rd16(const std::vector<std::uint8_t>& b, std::size_t o) {
@@ -150,4 +150,4 @@ DriverInfo analyze_driver(const BinaryImage& image) {
     return info;
 }
 
-} // namespace gandon
+} // namespace caliper

@@ -1,4 +1,4 @@
-#include "gandon/core.hpp"
+#include "caliper/core.hpp"
 
 #include <QApplication>
 #include <QFileDialog>
@@ -15,10 +15,10 @@
 #include <memory>
 #include <sstream>
 
-class GandonWindow final : public QMainWindow {
+class CaliperWindow final : public QMainWindow {
 public:
-    GandonWindow() {
-        setWindowTitle("Gandon-PRO - Native Disassembler");
+    CaliperWindow() {
+        setWindowTitle("Caliper-Pro - Native Disassembler");
         resize(1400, 850);
         setStyleSheet(R"(
             QMainWindow, QWidget { background: #1e2228; color: #d7e4ee; }
@@ -34,10 +34,10 @@ public:
 
         auto* open = menuBar()->addAction("Open binary...");
         open->setShortcut(QKeySequence("Ctrl+O"));
-        connect(open, &QAction::triggered, this, &GandonWindow::openBinary);
+        connect(open, &QAction::triggered, this, &CaliperWindow::openBinary);
         auto* refresh = menuBar()->addAction("Refresh");
         refresh->setShortcut(QKeySequence("F5"));
-        connect(refresh, &QAction::triggered, this, &GandonWindow::refreshView);
+        connect(refresh, &QAction::triggered, this, &CaliperWindow::refreshView);
         menuBar()->addAction("Exit", this, &QWidget::close);
 
         tree_ = new QTreeWidget;
@@ -48,7 +48,7 @@ public:
         listing_->setLineWrapMode(QPlainTextEdit::NoWrap);
         listing_->setFont(QFont("Cascadia Mono", 10));
         auto* tabs = new QTabWidget;
-        tabs->addTab(listing_, "Gandon Text Listing");
+        tabs->addTab(listing_, "Caliper Text Listing");
         auto* xrefs = new QPlainTextEdit;
         xrefs->setReadOnly(true);
         xrefs->setFont(QFont("Cascadia Mono", 10));
@@ -66,15 +66,15 @@ private:
     void openBinary() {
         const auto path = QFileDialog::getOpenFileName(this, "Open binary", {}, "Windows binaries (*.exe *.dll);;All files (*.*)");
         if (path.isEmpty()) return;
-        gandon::BinaryImage image;
+        caliper::BinaryImage image;
         std::string error;
         if (!image.load(path.toStdWString(), error)) {
             QMessageBox::critical(this, "Load error", QString::fromStdString(error));
             return;
         }
-        database_ = std::make_unique<gandon::AnalysisDatabase>(std::move(image));
+        database_ = std::make_unique<caliper::AnalysisDatabase>(std::move(image));
         database_->discover_basic_xrefs();
-        setWindowTitle("Gandon-PRO - " + path);
+        setWindowTitle("Caliper-Pro - " + path);
         refreshView();
         statusBar()->showMessage(QString("Loaded: %1 | %2 functions | %3 XREFs")
             .arg(path).arg(database_->functions().size()).arg(database_->xrefs().size()));
@@ -97,7 +97,7 @@ private:
         functions->setExpanded(true);
         std::ostringstream listing;
         listing << "Entry point: 0x" << std::hex << database_->image().entry_point << "\n\n";
-        for (const auto& instruction : gandon::decode_x64(database_->image(), database_->image().entry_point, 200)) {
+        for (const auto& instruction : caliper::decode_x64(database_->image(), database_->image().entry_point, 200)) {
             listing << "0x" << std::hex << instruction.address << "  "
                     << instruction.mnemonic << " " << instruction.operands << "\n";
         }
@@ -112,12 +112,12 @@ private:
     QTreeWidget* tree_{};
     QPlainTextEdit* listing_{};
     QPlainTextEdit* xrefs_{};
-    std::unique_ptr<gandon::AnalysisDatabase> database_;
+    std::unique_ptr<caliper::AnalysisDatabase> database_;
 };
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
-    GandonWindow window;
+    CaliperWindow window;
     window.show();
     return app.exec();
 }

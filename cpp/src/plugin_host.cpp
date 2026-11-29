@@ -1,4 +1,4 @@
-#include "gandon/plugin_host.hpp"
+#include "caliper/plugin_host.hpp"
 
 #include <filesystem>
 #include <memory>
@@ -9,14 +9,14 @@
 #include <windows.h>
 #endif
 
-namespace gandon {
+namespace caliper {
 
 struct PluginHost::Impl {
     struct LoadedPlugin {
 #ifdef _WIN32
         HMODULE module{nullptr};
 #endif
-        GandonPluginShutdownFn shutdown{nullptr};
+        CaliperPluginShutdownFn shutdown{nullptr};
         std::string name;
     };
     std::vector<LoadedPlugin> plugins;
@@ -26,7 +26,7 @@ PluginHost::PluginHost() : impl_(std::make_unique<Impl>()) {}
 PluginHost::~PluginHost() { unload_all(); }
 
 bool PluginHost::load_directory(const std::filesystem::path& directory,
-                                const GandonPluginHost& api,
+                                const CaliperPluginHost& api,
                                 std::string& error) {
 #ifdef _WIN32
     if (!std::filesystem::exists(directory)) return true;
@@ -34,15 +34,15 @@ bool PluginHost::load_directory(const std::filesystem::path& directory,
         if (entry.path().extension() != ".dll") continue;
         HMODULE module = LoadLibraryW(entry.path().c_str());
         if (!module) continue;
-        // These are the exported C symbols; GandonPluginInitFn is a typedef.
-        auto init = reinterpret_cast<GandonPluginInitFn>(GetProcAddress(module, "GandonPluginInit"));
+        // These are the exported C symbols; CaliperPluginInitFn is a typedef.
+        auto init = reinterpret_cast<CaliperPluginInitFn>(GetProcAddress(module, "CaliperPluginInit"));
         if (!init) { FreeLibrary(module); continue; }
-        GandonPluginInfo info{GANDON_PLUGIN_API_VERSION, nullptr, nullptr};
-        if (!init(&api, &info) || info.api_version != GANDON_PLUGIN_API_VERSION) {
+        CaliperPluginInfo info{CALIPER_PLUGIN_API_VERSION, nullptr, nullptr};
+        if (!init(&api, &info) || info.api_version != CALIPER_PLUGIN_API_VERSION) {
             FreeLibrary(module);
             continue;
         }
-        auto shutdown = reinterpret_cast<GandonPluginShutdownFn>(GetProcAddress(module, "GandonPluginShutdown"));
+        auto shutdown = reinterpret_cast<CaliperPluginShutdownFn>(GetProcAddress(module, "CaliperPluginShutdown"));
         impl_->plugins.push_back({module, shutdown, info.name ? info.name : entry.path().stem().string()});
     }
     return true;
@@ -64,5 +64,5 @@ void PluginHost::unload_all() noexcept {
     impl_->plugins.clear();
 }
 
-} // namespace gandon
+} // namespace caliper
 

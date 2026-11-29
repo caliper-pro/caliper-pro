@@ -1,8 +1,8 @@
-#include "gandon/plugin_api.h"
+#include "caliper/plugin_api.h"
 
 #include <cstdio>
 
-static const GandonPluginHost* g_host = nullptr;
+static const CaliperPluginHost* g_host = nullptr;
 
 static void show_status(void*) {
     if (!g_host || !g_host->status) return;
@@ -11,7 +11,7 @@ static void show_status(void*) {
     const auto xrefs = g_host->xref_count ? g_host->xref_count(g_host->user_data) : 0;
     uint64_t first_instruction = 0;
     if (functions && g_host->function_instruction_at) {
-        GandonInstructionView instruction{};
+        CaliperInstructionView instruction{};
         if (g_host->function_instruction_at(g_host->user_data, 0, 0, &instruction)) first_instruction = instruction.address;
     }
     std::snprintf(message, sizeof(message), "Native plugin: functions=%llu, xrefs=%llu, first_instruction=0x%llX, current=0x%llX",
@@ -21,11 +21,11 @@ static void show_status(void*) {
     g_host->status(g_host->user_data, message);
 }
 
-extern "C" GANDON_PLUGIN_EXPORT int GandonPluginInit(
-    const GandonPluginHost* host, GandonPluginInfo* info) {
-    if (!host || !info || host->api_version != GANDON_PLUGIN_API_VERSION) return 0;
+extern "C" CALIPER_PLUGIN_EXPORT int CaliperPluginInit(
+    const CaliperPluginHost* host, CaliperPluginInfo* info) {
+    if (!host || !info || host->api_version != CALIPER_PLUGIN_API_VERSION) return 0;
     g_host = host;
-    info->api_version = GANDON_PLUGIN_API_VERSION;
+    info->api_version = CALIPER_PLUGIN_API_VERSION;
     info->name = "Example Native Plugin";
     info->version = "1.0";
     if (host->register_action) {
@@ -34,6 +34,6 @@ extern "C" GANDON_PLUGIN_EXPORT int GandonPluginInit(
     return 1;
 }
 
-extern "C" GANDON_PLUGIN_EXPORT void GandonPluginShutdown() {
+extern "C" CALIPER_PLUGIN_EXPORT void CaliperPluginShutdown() {
     g_host = nullptr;
 }

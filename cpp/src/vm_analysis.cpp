@@ -1,5 +1,5 @@
-#include "gandon/vm_analysis.hpp"
-#include "gandon/emulator.hpp"
+#include "caliper/vm_analysis.hpp"
+#include "caliper/emulator.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -7,7 +7,7 @@
 #include <set>
 #include <unordered_set>
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 std::uint64_t read_ptr(const BinaryImage& image, std::uint64_t va, int width) {
@@ -240,4 +240,4 @@ FlatteningReport detect_flattening(const BinaryImage& image, std::uint64_t funct
     return out;
 }
 
-} // namespace gandon
+} // namespace caliper

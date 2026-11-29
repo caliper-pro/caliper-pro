@@ -1,4 +1,4 @@
-#include "gandon/il_emulator.hpp"
+#include "caliper/il_emulator.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -8,7 +8,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 struct RegisterInfo { std::string canonical; std::uint8_t size_bytes; };
@@ -496,4 +496,4 @@ std::optional<LowLevelIlProgram> lift_x64_to_low_level_il(
     return program;
 }
 
-} // namespace gandon
+} // namespace caliper

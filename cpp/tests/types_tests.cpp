@@ -1,7 +1,7 @@
-#include "gandon/types.hpp"
+#include "caliper/types.hpp"
 #include <cstdio>
 #include <cstdlib>
-using namespace gandon;
+using namespace caliper;
 static int failures = 0;
 #define CHECK(cond) do { if (!(cond)) { std::printf("FAIL line %d: %s\n", __LINE__, #cond); ++failures; } } while (0)
 int main() {

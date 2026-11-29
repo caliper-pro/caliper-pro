@@ -1,4 +1,4 @@
-#include "gandon/pdb_loader.hpp"
+#include "caliper/pdb_loader.hpp"
 
 #include <algorithm>
 #include <unordered_set>
@@ -9,7 +9,7 @@
 #include <dbghelp.h>
 #endif
 
-namespace gandon {
+namespace caliper {
 
 #if defined(_WIN32)
 namespace {
@@ -125,4 +125,4 @@ bool load_pdb_symbols(const std::filesystem::path&,
 
 #endif
 
-} // namespace gandon
+} // namespace caliper

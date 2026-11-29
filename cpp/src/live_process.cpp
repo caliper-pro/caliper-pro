@@ -1,4 +1,4 @@
-#include "gandon/live_process.hpp"
+#include "caliper/live_process.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -7,7 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace gandon {
+namespace caliper {
 namespace {
 std::uint64_t load_pointer(const std::uint8_t* p, unsigned width) {
     std::uint64_t value = 0;
@@ -172,4 +172,4 @@ StructureSnapshot dump_live_structure(const LiveMemoryReader& reader, const Type
     const auto valid_count = std::count(snapshot.valid.begin(), snapshot.valid.end(), std::uint8_t{1});
     out << std::dec << "Readable bytes: " << valid_count << '/' << size << '\n'; snapshot.report = out.str(); return snapshot;
 }
-} // namespace gandon
+} // namespace caliper

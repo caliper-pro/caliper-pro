@@ -1,9 +1,9 @@
-#include "gandon/dotnet.hpp"
+#include "caliper/dotnet.hpp"
 
 #include <array>
 #include <cstring>
 
-namespace gandon {
+namespace caliper {
 namespace {
 
 std::uint16_t rd16(const std::vector<std::uint8_t>& b, std::size_t o) {
@@ -141,4 +141,4 @@ DotNetInfo parse_dotnet(const BinaryImage& image) {
     return info;
 }
 
-} // namespace gandon
+} // namespace caliper
